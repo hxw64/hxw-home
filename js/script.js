@@ -6,6 +6,8 @@
       tagline: 'Chase the Zenith Light.',
       contactBtn: '联系我',
       navAbout: '关于我',
+      navMenu: '导航菜单',
+      navLabel: '网站导航',
       navSkills: '经历与技能',
       navProjects: '学习与探索',
       navBoard: '留言板',
@@ -272,6 +274,8 @@
       tagline: 'Chase the Zenith Light.',
       contactBtn: 'Contact Me',
       navAbout: 'About',
+      navMenu: 'Navigation menu',
+      navLabel: 'Main navigation',
       navSkills: 'Skills',
       navProjects: 'Learning & Exploration',
       navBoard: 'Message Board',
@@ -2874,6 +2878,37 @@
 
     for (var i = 0; i < cards.length; i++) { bindCard(cards[i]); }
   }
+  function initMobileNav() {
+    var button = document.getElementById('mobileNavToggle');
+    var nav = document.getElementById('mainNav');
+    if (!button || !nav) { return; }
+
+    var setOpen = function (open) {
+      nav.classList.toggle('is-open', open);
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    button.addEventListener('click', function () {
+      setOpen(button.getAttribute('aria-expanded') !== 'true');
+    });
+    nav.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('a')) { setOpen(false); }
+    });
+    document.addEventListener('click', function (e) {
+      if (!nav.contains(e.target) && !button.contains(e.target)) { setOpen(false); }
+    }, true);
+    document.addEventListener('focusin', function (e) {
+      if (!nav.contains(e.target) && !button.contains(e.target)) { setOpen(false); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && button.getAttribute('aria-expanded') === 'true') {
+        setOpen(false);
+        button.focus();
+      }
+    });
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 640) { setOpen(false); }
+    });
+  }
   function initPager() {
     var ids = ['page1', 'page2', 'page3', 'page4'];
     var pages = [];
@@ -3494,6 +3529,7 @@
   initBoardLayout();
   applyLang(initial);
   initTheme();
+  initMobileNav();
   initPointerEffects();
   var pager = initPager();
   initAgent(pager);
