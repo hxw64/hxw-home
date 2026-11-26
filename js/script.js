@@ -225,13 +225,13 @@
       boardMoveUp: '上移',
       boardMoveDown: '下移',
       boardPinned: '置顶',
-      expandMessage: '展开',
-      collapseMessage: '收起',
       pinError: '置顶操作失败',
       likeLabel: '点赞',
       unlikeLabel: '取消点赞',
+      likeCountAria: '{count} 个赞',
       likeError: '点赞失败，请重试',
       likeRate: '操作太频繁，请稍后再试',
+      likeUnavailable: '点赞功能正在更新，请稍后再试',
       colorCoral: '珊瑚红',
       colorCream: '奶油黄',
       colorIvory: '暖米白',
@@ -493,13 +493,13 @@
       boardMoveUp: 'Move up',
       boardMoveDown: 'Move down',
       boardPinned: 'Pinned',
-      expandMessage: 'Expand',
-      collapseMessage: 'Collapse',
       pinError: 'Could not update pinned messages',
       likeLabel: 'Like',
       unlikeLabel: 'Unlike',
+      likeCountAria: '{count} likes',
       likeError: 'Could not update like',
       likeRate: 'Too many actions. Please try again later',
+      likeUnavailable: 'Likes are being updated. Please try again later',
       colorCoral: 'Coral',
       colorCream: 'Cream',
       colorIvory: 'Warm ivory',
@@ -572,7 +572,6 @@
   };
   var boardCopy = null;
   var boardCopyReady = false;
-  var expandedMessageIds = {};
   var msgPreviewHook = null;
   var relKeys = {
     classmate: 'relClassmate',
@@ -582,6 +581,10 @@
     other: 'relOther'
   };
   var STORE_KEY = 'site_messages';
+  var LIKE_DEVICE_KEY = 'message_like_device_id';
+  var likeDeviceId = null;
+  var deviceLikeReady = false;
+  var likeMutationRevision = 0;
   var THEME_KEY = 'theme';
   var LIGHT_KEY = 'lang';
   var current = 'zh';
@@ -811,12 +814,39 @@
     });
   }
 
+  function getLikeDeviceId() {
+    if (likeDeviceId) { return likeDeviceId; }
+    var stores = [];
+    try { stores.push(window.localStorage); } catch (e) {}
+    try { stores.push(window.sessionStorage); } catch (e) {}
+    var uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    for (var i = 0; i < stores.length; i++) {
+      try {
+        var saved = stores[i].getItem(LIKE_DEVICE_KEY);
+        if (saved && uuidPattern.test(saved)) { likeDeviceId = saved.toLowerCase(); break; }
+      } catch (e) {}
+    }
+    if (!likeDeviceId) {
+      if (!window.crypto || !window.crypto.getRandomValues) { throw new Error('device'); }
+      var bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      var hex = Array.prototype.map.call(bytes, function (byte) { return ('0' + byte.toString(16)).slice(-2); }).join('');
+      likeDeviceId = hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+    }
+    for (var j = 0; j < stores.length; j++) {
+      try { stores[j].setItem(LIKE_DEVICE_KEY, likeDeviceId); } catch (e) {}
+    }
+    return likeDeviceId;
+  }
+
   function setLikeState(button, liked, count) {
     if (!button) { return; }
     var number = Math.max(0, Number(count) || 0);
     button.classList.toggle('is-liked', !!liked);
     button.setAttribute('aria-pressed', liked ? 'true' : 'false');
-    button.setAttribute('aria-label', t(liked ? 'unlikeLabel' : 'likeLabel'));
+    button.setAttribute('aria-label', t(liked ? 'unlikeLabel' : 'likeLabel') + (current === 'zh' ? '，' : ', ') + t('likeCountAria').replace('{count}', String(number)));
     var badge = button.querySelector('.like-count');
     if (badge) { badge.textContent = String(number); badge.hidden = number <= 0; }
   }
@@ -827,8 +857,14 @@
       var id = buttons[i].getAttribute('data-message-id');
       if (id && ids.indexOf(id) === -1) { ids.push(id); }
     }
-    if (!ids.length) { return Promise.resolve(); }
-    return edgeFetch('like-message', { action: 'status', message_ids: ids }).then(function (data) {
+    if (!ids.length) { return Promise.resolve(false); }
+    var deviceId;
+    try { deviceId = getLikeDeviceId(); } catch (e) { return Promise.resolve(false); }
+    var revision = likeMutationRevision;
+    return edgeFetch('like-message', { action: 'status', message_ids: ids, device_id: deviceId }).then(function (data) {
+      if (!data || data.identity_mode !== 'device') { deviceLikeReady = false; return false; }
+      deviceLikeReady = true;
+      if (revision !== likeMutationRevision) { return true; }
       var map = {};
       var rows = data && data.statuses ? data.statuses : [];
       for (var j = 0; j < rows.length; j++) { map[rows[j].message_id] = rows[j]; }
@@ -836,19 +872,33 @@
         var row = map[buttons[k].getAttribute('data-message-id')];
         if (row) { setLikeState(buttons[k], !!row.liked, row.like_count); }
       }
-    }).catch(function () {});
+      return true;
+    }).catch(function () {
+      if (revision === likeMutationRevision) { deviceLikeReady = false; }
+      return false;
+    });
   }
 
   function toggleMessageLike(button) {
     if (!button || button.getAttribute('data-pending') === '1') { return; }
+    likeMutationRevision++;
     button.setAttribute('data-pending', '1');
-    button.classList.remove('is-bursting');
-    if (!reduceMotion) { void button.offsetWidth; button.classList.add('is-bursting'); }
-    edgeFetch('like-message', { action: 'toggle', message_id: button.getAttribute('data-message-id') }).then(function (data) {
-      setLikeState(button, !!data.liked, data.like_count);
+    var ready = deviceLikeReady ? Promise.resolve(true) : loadLikeStatuses([button]);
+    ready.then(function (isReady) {
+      if (!isReady) { showToast(t('likeUnavailable'), 'error'); return; }
+      button.classList.remove('is-bursting');
+      if (!reduceMotion) { void button.offsetWidth; button.classList.add('is-bursting'); }
+      return edgeFetch('like-message', {
+        action: 'toggle', message_id: button.getAttribute('data-message-id'), device_id: getLikeDeviceId()
+      }).then(function (data) {
+        if (!data || data.identity_mode !== 'device') { deviceLikeReady = false; throw new Error('unavailable'); }
+        setLikeState(button, !!data.liked, data.like_count);
+      });
     }).catch(function (err) {
-      showToast(t(err && String(err.message).indexOf('rate') > -1 ? 'likeRate' : 'likeError'), 'error');
+      var message = err && String(err.message);
+      showToast(t(message && message.indexOf('rate') > -1 ? 'likeRate' : (message && message.indexOf('unavailable') > -1 ? 'likeUnavailable' : 'likeError')), 'error');
     }).then(function () {
+      likeMutationRevision++;
       button.removeAttribute('data-pending');
       window.setTimeout(function () { button.classList.remove('is-bursting'); }, 520);
     });
@@ -1122,62 +1172,35 @@
     var isWide = !!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
     var isDesk = !!(window.matchMedia && window.matchMedia('(min-width: 640px)').matches);
     var cols = isWide ? 5 : (isDesk ? 3 : 2);
-    var gap = 12;
+    var gap = parseFloat(getComputedStyle(ul).columnGap) || 0;
     var listWidth = ul.getBoundingClientRect().width;
-    var unit = Math.max(80, (listWidth - gap * (cols - 1)) / cols);
+    var unit = Math.max(1, (listWidth - gap * (cols - 1)) / cols);
     document.documentElement.style.setProperty('--board-row-unit', unit + 'px');
     document.documentElement.style.setProperty('--board-row-gap', gap + 'px');
 
     for (var i = 0; i < items.length; i++) {
-      var el = items[i];
-      var id = String(el.getAttribute('data-message-id') || '');
-      var expandButton = el.querySelector('.msg-expand');
-      el.style.gridRowEnd = '';
-      el.style.gridColumn = '';
-      el.style.removeProperty('--msg-body-max-height');
-      el.classList.remove('is-collapsed', 'is-expanded', 'is-collapsible');
-      if (expandButton) {
-        expandButton.hidden = true;
-        expandButton.setAttribute('aria-expanded', 'false');
-      }
-
-      var head = el.querySelector('.msg-head');
-      var body = el.querySelector('.msg-body');
-      var cardStyle = getComputedStyle(el);
-      var naturalHeight = Math.max(unit,
-        parseFloat(cardStyle.paddingTop || 0) +
-        parseFloat(cardStyle.paddingBottom || 0) +
-        (head ? head.getBoundingClientRect().height : 0) +
-        (body ? body.scrollHeight : 0) + 4
-      );
-
-      var neededRows = Math.max(1, Math.ceil((naturalHeight + gap) / (unit + gap)));
-      var canExpand = neededRows > 3 && !!id;
-      var expanded = canExpand && !!expandedMessageIds[id];
-      var span = neededRows;
-
-      if (canExpand) {
-        el.classList.add('is-collapsible');
-        expandButton.hidden = false;
-        expandButton.textContent = t(expanded ? 'collapseMessage' : 'expandMessage');
-        expandButton.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-        if (expanded) {
-          el.classList.add('is-expanded');
-        } else {
-          el.classList.add('is-collapsed');
-          span = 3;
-          var cardStyle = getComputedStyle(el);
-          var head = el.querySelector('.msg-head');
-          var headHeight = head ? head.getBoundingClientRect().height : 0;
-          var collapsedHeight = unit * 3 + gap * 2;
-          var bodyMax = Math.max(24, collapsedHeight - parseFloat(cardStyle.paddingTop || 0) - parseFloat(cardStyle.paddingBottom || 0) - headHeight - 4);
-          el.style.setProperty('--msg-body-max-height', bodyMax + 'px');
-        }
-      }
-
-      el.style.gridRowEnd = 'span ' + Math.max(1, span);
-      if (el.classList.contains('msg-pinned')) { el.style.gridColumn = '1 / -1'; }
+      items[i].classList.add('is-measuring');
     }
+    var spans = [];
+    for (var j = 0; j < items.length; j++) {
+      spans.push(Math.max(1, Math.ceil((items[j].offsetHeight + gap) / (unit + gap))));
+    }
+    for (var k = 0; k < items.length; k++) {
+      items[k].classList.remove('is-measuring');
+      items[k].style.gridRowEnd = 'span ' + spans[k];
+    }
+    layoutMessagePreview();
+  }
+  function layoutMessagePreview() {
+    var preview = document.getElementById('messagePreview');
+    if (!preview || !preview.offsetWidth) { return; }
+    var unit = preview.getBoundingClientRect().width;
+    var list = document.getElementById('msgList');
+    var gap = list ? (parseFloat(getComputedStyle(list).columnGap) || 0) : 0;
+    preview.classList.add('is-measuring');
+    var rows = Math.max(1, Math.ceil((preview.offsetHeight + gap) / (unit + gap)));
+    preview.classList.remove('is-measuring');
+    preview.style.height = (rows * unit + (rows - 1) * gap) + 'px';
   }
   function initBoardLayout() {
     var timer = null;
@@ -1188,6 +1211,14 @@
     if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
       document.fonts.ready.then(function () { layoutBoard(); });
     }
+    var refreshLikes = function () {
+      var list = document.getElementById('msgList');
+      if (document.hidden || !list || !list.offsetWidth || list.querySelector('.message-like[data-pending="1"]')) { return; }
+      loadLikeStatuses(list.querySelectorAll('.message-like'));
+    };
+    window.setInterval(refreshLikes, 15000);
+    window.addEventListener('focus', refreshLikes);
+    document.addEventListener('visibilitychange', refreshLikes);
   }
   function renderBoard() {
     var ul = document.getElementById('msgList');
@@ -1244,7 +1275,20 @@
         }
         var time = document.createElement('time');
         time.className = 'msg-time';
-        time.textContent = (m.created_at ? new Date(m.created_at) : new Date()).toLocaleString();
+        var messageDate = m.created_at ? new Date(m.created_at) : new Date();
+        var fullTime = messageDate.toLocaleString();
+        time.setAttribute('title', fullTime);
+        time.setAttribute('aria-label', fullTime);
+        var fullTimeText = document.createElement('span');
+        fullTimeText.className = 'msg-time-full';
+        fullTimeText.setAttribute('aria-hidden', 'true');
+        fullTimeText.textContent = fullTime;
+        var shortTimeText = document.createElement('span');
+        shortTimeText.className = 'msg-time-short';
+        shortTimeText.setAttribute('aria-hidden', 'true');
+        shortTimeText.textContent = messageDate.toLocaleDateString(current === 'zh' ? 'zh-CN' : 'en-US', { month: 'numeric', day: 'numeric' });
+        time.appendChild(fullTimeText);
+        time.appendChild(shortTimeText);
         head.appendChild(time);
 
         var adminActions = document.createElement('span');
@@ -1292,18 +1336,11 @@
         likeCount.hidden = true;
         likeButton.appendChild(stickerSvg);
         likeButton.appendChild(likeCount);
+        setLikeState(likeButton, false, m.like_count);
 
-        var expandButton = document.createElement('button');
-        expandButton.type = 'button';
-        expandButton.className = 'msg-expand';
-        expandButton.setAttribute('data-expand-message', String(m.id || ''));
-        expandButton.setAttribute('aria-expanded', 'false');
-        expandButton.textContent = t('expandMessage');
-        expandButton.hidden = true;
         li.appendChild(head);
         li.appendChild(likeButton);
         li.appendChild(body);
-        li.appendChild(expandButton);
         ul.appendChild(li);
         likeButtons.push(likeButton);
       }
@@ -2635,6 +2672,7 @@
         previewSticker.setAttribute('data-sticker', msgSticker);
         previewSticker.removeAttribute('hidden');
       }
+      layoutMessagePreview();
     };
     msgPreviewHook = updatePreview;
 
@@ -2681,6 +2719,7 @@
       if (!more || !more.hidden) { return; }
       more.hidden = false;
       more.classList.add('is-open');
+      layoutMessagePreview();
       window.setTimeout(function () { more.classList.remove('is-open'); }, 300);
     };
     if (textInput) {
@@ -2709,16 +2748,6 @@
     }
     if (list) {
       list.addEventListener('click', function (e) {
-        var expand = e.target.closest ? e.target.closest('.msg-expand') : null;
-        if (expand) {
-          var expandId = expand.getAttribute('data-expand-message') || '';
-          if (expandId) {
-            if (expandedMessageIds[expandId]) { delete expandedMessageIds[expandId]; }
-            else { expandedMessageIds[expandId] = true; }
-            layoutBoard();
-          }
-          return;
-        }
         var like = e.target.closest ? e.target.closest('.message-like') : null;
         if (!like || like.disabled) { return; }
         e.preventDefault();
@@ -3449,7 +3478,7 @@
   }
   function initCursor() {
     var finePointer = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
-    if (!finePointer || reduceMotion) { return; }
+    if (!finePointer) { return; }
 
     var ring = document.createElement('div');
     ring.className = 'cursor-ring';
@@ -3462,10 +3491,43 @@
     var pressed = false;
     var started = false;
     var running = false;
+    var colorContext = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    var colorCache = Object.create(null);
+
+    var backgroundColor = function (value) {
+      if (colorCache[value]) { return colorCache[value]; }
+      if (!colorContext) { return [0, 0, 0, 0]; }
+      colorContext.clearRect(0, 0, 1, 1);
+      colorContext.fillStyle = value;
+      colorContext.fillRect(0, 0, 1, 1);
+      var pixel = colorContext.getImageData(0, 0, 1, 1).data;
+      colorCache[value] = [pixel[0], pixel[1], pixel[2], pixel[3] / 255];
+      return colorCache[value];
+    };
+    var updateColor = function (clientX, clientY) {
+      var layers = document.elementsFromPoint(clientX, clientY);
+      var remaining = 1;
+      var red = 0;
+      var green = 0;
+      var blue = 0;
+      for (var i = 0; i < layers.length && remaining > 0.001; i++) {
+        var color = backgroundColor(getComputedStyle(layers[i]).backgroundColor);
+        var weight = color[3] * remaining;
+        red += color[0] * weight;
+        green += color[1] * weight;
+        blue += color[2] * weight;
+        remaining *= 1 - color[3];
+      }
+      red += 255 * remaining;
+      green += 255 * remaining;
+      blue += 255 * remaining;
+      var brightness = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+      document.documentElement.classList.toggle('cursor-on-dark', brightness < 0.55);
+    };
 
     var draw = function () {
-      rx += (x - rx) * 0.16;
-      ry += (y - ry) * 0.16;
+      rx = reduceMotion ? x : rx + (x - rx) * 0.16;
+      ry = reduceMotion ? y : ry + (y - ry) * 0.16;
       ring.style.transform = 'translate(' + rx + 'px,' + ry + 'px) scale(' + (pressed ? 0.9 : 1) + ')';
       if (Math.abs(x - rx) < 0.2 && Math.abs(y - ry) < 0.2) {
         rx = x; ry = y; running = false; return;
@@ -3488,6 +3550,7 @@
       if (e.pointerType === 'touch') { return; }
       x = e.clientX; y = e.clientY;
       updateTarget(document.elementFromPoint(x, y));
+      updateColor(x, y);
       start();
       if (!started) {
         started = true; rx = x; ry = y;
@@ -3500,6 +3563,9 @@
           document.documentElement.classList.remove('custom-cursor');
           document.documentElement.classList.remove('cursor-on');
         }
+      }
+      if (started && !document.documentElement.classList.contains('cursor-on')) {
+        document.documentElement.classList.add('cursor-on');
       }
     };
     var restore = function () {

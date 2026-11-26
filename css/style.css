@@ -790,10 +790,12 @@ html.feedback-open{overflow:hidden}
 }
 .cursor-ring{
   position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;
-  pointer-events:none;z-index:70;opacity:0;border:1.5px solid rgba(255,107,87,.7);border-radius:50%;
+  pointer-events:none;z-index:1000;opacity:0;border:1.5px solid rgba(255,107,87,.7);border-radius:50%;
   will-change:transform;transition:width 180ms ease,height 180ms ease,margin 180ms ease,background-color 220ms ease,border-color 220ms ease,opacity 200ms ease;
 }
 .cursor-ring.is-hover{width:46px;height:46px;margin:-23px 0 0 -23px;border-width:1.5px;background:rgba(255,107,87,.12)}
+html.cursor-on-dark .cursor-ring{border-color:rgba(255,255,255,.9)}
+html.cursor-on-dark .cursor-ring.is-hover{background:rgba(255,255,255,.12)}
 html.cursor-on .cursor-ring{opacity:1}
 html.cursor-text .cursor-ring,html.cursor-system .cursor-ring{opacity:0}
 html.custom-cursor,html.custom-cursor *{cursor:none}
@@ -1482,7 +1484,7 @@ button:focus:not(:focus-visible){outline:none}
   bottom:4px;
   z-index:2;
   display:flex;
-  align-items:flex-end;
+  align-items:center;
   gap:4px;
   padding:0;
   border:0;
@@ -1508,7 +1510,7 @@ button:focus:not(:focus-visible){outline:none}
 .message-like[data-pending="1"]{pointer-events:none}
 .message-like:focus-visible{outline:2px solid var(--sticker-color);outline-offset:3px;border-radius:12px}
 .message-like:disabled{cursor:default}
-.like-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--card-text);color:var(--card-bg);font-size:11px;font-weight:700;line-height:1}
+.like-count{color:var(--card-text);font-size:13px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .like-count[hidden]{display:none}
 .message-like::before{content:"";position:absolute;left:23px;bottom:23px;width:18px;height:18px;margin:-9px;border:2px solid currentColor;border-radius:50%;opacity:0;pointer-events:none}
 .message-like.is-bursting .message-sticker{animation:like-sticker-pop 480ms cubic-bezier(.2,.9,.3,1.25)}
@@ -1597,14 +1599,37 @@ button:focus:not(:focus-visible){outline:none}
 }
 .msg-item.has-sticker .msg-body{
   padding-right:0;
-  padding-bottom:56px;
+  padding-bottom:44px;
 }
 @media (max-width:640px){
   .message-like{position:absolute;float:none;right:7px;bottom:3px;margin:0}
-  .msg-item.has-sticker .msg-body{padding-bottom:48px}
+  .msg-item.has-sticker .msg-body{padding-bottom:32px}
+  .msg-list .msg-item,.msg-preview .msg-item{padding:6px 8px}
+  .message-like .message-sticker{width:32px;height:32px}
+  .message-like::before,.message-like::after{left:16px;bottom:16px}
 }
 
-/* ---------- 留言卡片：按整数行高对齐，超过三行折叠 ---------- */
+/* 狗爪略小一些，让留言文字更突出。 */
+.message-like .message-sticker[data-sticker="paw"]{width:32px;height:32px}
+.message-like:has(.message-sticker[data-sticker="paw"])::before,
+.message-like:has(.message-sticker[data-sticker="paw"])::after{left:16px;bottom:16px}
+@media (max-width:640px){
+  .message-like .message-sticker[data-sticker="paw"]{width:24px;height:24px}
+  .message-like:has(.message-sticker[data-sticker="paw"])::before,
+  .message-like:has(.message-sticker[data-sticker="paw"])::after{left:12px;bottom:12px}
+}
+
+/* ---------- 留言卡片：按内容占用整数个正方形 ---------- */
+.msg-item .msg-head{gap:2px 8px;font-size:14px;line-height:1.3}
+.msg-item .msg-body{margin:0;line-height:1.45}
+.msg-time-short{display:none}
+@media (max-width:640px){
+  .msg-item .msg-body{font-size:15px;line-height:1.35}
+}
+@media (max-width:360px){
+  .msg-time-full{display:none}
+  .msg-time-short{display:inline}
+}
 :root{--board-row-unit:160px;--board-row-gap:12px}
 .msg-list{
   grid-auto-rows:var(--board-row-unit);
@@ -1623,36 +1648,5 @@ button:focus:not(:focus-visible){outline:none}
   grid-row:auto!important;
   height:auto!important;
 }
-.msg-item.is-measuring .msg-body{
-  max-height:none!important;
-  overflow:visible!important;
-  -webkit-mask-image:none!important;
-  mask-image:none!important;
-}
-.msg-expand{
-  position:absolute;
-  left:14px;
-  bottom:11px;
-  z-index:3;
-  padding:0;
-  border:0;
-  background:none;
-  color:var(--card-text);
-  font:inherit;
-  font-size:12px;
-  font-weight:700;
-  text-decoration:underline;
-  cursor:pointer;
-}
-.msg-expand:hover,.msg-expand:focus-visible{color:var(--card-bg);background:var(--card-text);border-radius:4px;outline:none}
-.msg-expand[hidden]{display:none}
-.msg-item.is-collapsed .msg-body{
-  max-height:var(--msg-body-max-height);
-  overflow:hidden;
-  -webkit-mask-image:linear-gradient(to bottom,#000 72%,transparent 100%);
-  mask-image:linear-gradient(to bottom,#000 72%,transparent 100%);
-}
-@media (max-width:640px){.msg-expand{left:11px;bottom:8px}}
-
-/* 预留在第一行单位高度内，长内容可自然增高。 */
-.msg-preview .msg-item{min-height:var(--board-row-unit,160px);height:auto;aspect-ratio:auto}
+/* 预览使用和留言卡片相同的单位高度。 */
+.msg-preview .msg-item{min-height:0;height:auto;aspect-ratio:auto}

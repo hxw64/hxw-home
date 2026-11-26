@@ -10,16 +10,17 @@ const CORS = {
 
 const LIMIT_PER_MINUTE = 3;
 const LIMIT_PER_DAY = 20;
+// 留言表仍使用旧颜色名称；前端展示时会映射回新的颜色名称。
 const COLORS: Record<string, string> = {
   coral: 'coral',
-  cream: 'cream',
-  ivory: 'ivory',
-  teal: 'teal',
-  navy: 'navy',
-  amber: 'cream',
-  mint: 'ivory',
-  sky: 'teal',
-  lilac: 'navy',
+  cream: 'amber',
+  ivory: 'mint',
+  teal: 'sky',
+  navy: 'lilac',
+  amber: 'amber',
+  mint: 'mint',
+  sky: 'sky',
+  lilac: 'lilac',
   rose: 'coral'
 };
 const RELATIONS = new Set(['classmate', 'friend', 'family', 'teacher', 'other']);
@@ -67,7 +68,7 @@ Deno.serve(async (req: Request) => {
   if (content.length > 500) { return json({ error: 'content too long' }, 400); }
   if (nickname.length > 20) { return json({ error: 'nickname too long' }, 400); }
 
-  const color = COLORS[String(payload.color || '')] || 'ivory';
+  const color = COLORS[String(payload.color || '')] || 'mint';
   const relation = RELATIONS.has(String(payload.relation || '')) ? String(payload.relation) : '';
   const theme = THEMES.has(String(payload.theme || '')) ? String(payload.theme) : 'minimal';
   const sticker = STICKERS.has(String(payload.sticker || '')) ? String(payload.sticker) : 'paw';
@@ -103,18 +104,8 @@ Deno.serve(async (req: Request) => {
     body: JSON.stringify(body)
   });
 
-  let inserted = await writeMessage({ nickname, content, color, relation, theme, sticker });
-  if (!inserted.ok) {
-    let errorText = await inserted.text();
-    // 兼容尚未添加新字段的旧数据库：逐层降级
-    if (errorText.includes('theme') || errorText.includes('sticker')) {
-      inserted = await writeMessage({ nickname, content, color, relation });
-      if (!inserted.ok) { errorText = await inserted.text(); }
-    }
-    if (errorText.includes('color') || errorText.includes('relation')) {
-      inserted = await writeMessage({ nickname, content });
-    }
-  }
+  // 所有个性化设置必须与正文一起保存，不能在失败后悄悄丢弃。
+  const inserted = await writeMessage({ nickname, content, color, relation, theme, sticker });
   if (!inserted.ok) { return json({ error: 'database' }, 502); }
 
   return json({ ok: true }, 201);

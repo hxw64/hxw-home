@@ -80,7 +80,7 @@ alter table public.messages drop constraint if exists messages_sticker_check;
 alter table public.messages add constraint messages_sticker_check
   check (sticker is null or sticker in ('flower', 'star', 'cloud', 'paw', 'coffee', 'rocket', 'code', 'orange', 'heart'));
 
--- 点赞记录只保存留言 ID 和 IP 哈希，不允许客户端直接读写。
+-- 点赞记录只保存留言 ID 和服务端生成的访客标识哈希，不允许客户端直接读写。
 create table if not exists public.message_likes (
   message_id uuid not null references public.messages(id) on delete cascade,
   subject_hash text not null check (subject_hash ~ '^[0-9a-f]{64}$'),

@@ -1,5 +1,5 @@
 // Supabase Edge Function: like-message
-// 访客点赞入口：服务端生成 IP 哈希，数据库 RPC 在行锁事务中切换点赞与计数。
+// 访客点赞入口：按浏览器标识区分点赞，仍按 IP 限流；数据库 RPC 在行锁事务中更新计数。
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -41,8 +41,14 @@ Deno.serve(async (req: Request) => {
   const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!SUPABASE_URL || !SERVICE_KEY) { return json({ error: 'not configured' }, 503); }
 
-  let payload: { action?: string; message_id?: string; message_ids?: string[] } = {};
+  let payload: { action?: string; message_id?: string; message_ids?: string[]; device_id?: string } = {};
   try { payload = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) { return json({ error: 'bad json' }, 400); }
+
+  const deviceId = payload.device_id;
+  if (deviceId !== undefined && (typeof deviceId !== 'string' || !UUID_RE.test(deviceId))) {
+    return json({ error: 'bad device id' }, 400);
+  }
 
   const action = String(payload.action || '');
   const serviceHeaders = {
@@ -51,7 +57,11 @@ Deno.serve(async (req: Request) => {
     'Content-Type': 'application/json'
   };
   const rateSalt = Deno.env.get('RATE_LIMIT_SALT') || SERVICE_KEY;
-  const subjectHash = await sha256(`${clientIp(req)}|like-message|${rateSalt}`);
+  const rateHash = await sha256(`${clientIp(req)}|like-message|${rateSalt}`);
+  const subjectHash = deviceId
+    ? await sha256(`device|${deviceId.toLowerCase()}|like-message|${rateSalt}`)
+    : rateHash;
+  const identityMode = deviceId ? 'device' : 'legacy';
 
   if (action === 'toggle') {
     const messageId = String(payload.message_id || '');
@@ -62,7 +72,7 @@ Deno.serve(async (req: Request) => {
       headers: serviceHeaders,
       body: JSON.stringify({
         p_scope: 'like-message',
-        p_subject_hash: subjectHash,
+        p_subject_hash: rateHash,
         p_short_seconds: 60,
         p_short_limit: LIMIT_PER_MINUTE,
         p_long_seconds: 86400,
@@ -89,15 +99,18 @@ Deno.serve(async (req: Request) => {
       ok: true,
       message_id: messageId,
       like_count: Number(row && row.like_count) || 0,
-      liked: !!(row && row.liked)
+      liked: !!(row && row.liked),
+      identity_mode: identityMode
     });
   }
 
   if (action === 'status') {
-    const ids = Array.from(new Set((payload.message_ids || []).map((id) => String(id))));
+    const requestedIds = payload.message_ids == null ? [] : payload.message_ids;
+    if (!Array.isArray(requestedIds)) { return json({ error: 'bad message ids' }, 400); }
+    const ids = Array.from(new Set(requestedIds.map((id) => String(id))));
     if (ids.length > MAX_STATUS_IDS) { return json({ error: 'too many ids' }, 400); }
     if (ids.some((id) => !UUID_RE.test(id))) { return json({ error: 'bad message id' }, 400); }
-    if (ids.length === 0) { return json({ ok: true, statuses: [] }); }
+    if (ids.length === 0) { return json({ ok: true, statuses: [], identity_mode: identityMode }); }
 
     const result = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_message_like_statuses`, {
       method: 'POST',
@@ -106,7 +119,7 @@ Deno.serve(async (req: Request) => {
     });
     const data = await result.json().catch(() => []);
     if (!result.ok) { return json({ error: 'database' }, 502); }
-    return json({ ok: true, statuses: Array.isArray(data) ? data : [] });
+    return json({ ok: true, statuses: Array.isArray(data) ? data : [], identity_mode: identityMode });
   }
 
   return json({ error: 'bad action' }, 400);
