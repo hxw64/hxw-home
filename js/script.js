@@ -2957,7 +2957,7 @@
     var MAX_TILT = 3;
     var PERSPECTIVE = 1100;
     var EASE = 0.12;
-    var cards = document.querySelectorAll('.card:not(.agent)');
+    var cards = document.querySelectorAll('.card:not(.agent):not(.board)');
 
     var bindCard = function (card) {
       var targetX = 0;
@@ -3715,6 +3715,7 @@
     var pressed = false;
     var started = false;
     var running = false;
+    var compactTargets = '.message-like, .theme-btn, .lang-btn, .mobile-nav-toggle, .feedback-close, .image-lightbox-close, .color-dot, .sticker-option, .rating-dot, .contribution-remove, .rich-toolbar button';
     var colorContext = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     var colorCache = Object.create(null);
 
@@ -3762,16 +3763,30 @@
       if (!running) { running = true; window.requestAnimationFrame(draw); }
     };
     var updateTarget = function (node) {
-      var textField = node && node.closest ? node.closest('input, textarea, select, [contenteditable="true"]') : null;
-      var systemTarget = node && node.closest ? node.closest('#adminOpen, #hobbyManage, #projectManage') : null;
-      var disabled = node && node.closest ? node.closest(':disabled, [aria-disabled="true"]') : null;
-      var hit = node && node.closest ? node.closest('a, button, input, textarea, select, label, summary, [role="option"], [role="radio"], [role="button"]') : null;
-      ring.classList.toggle('is-hover', !!hit && !systemTarget && !disabled);
+      var target = node instanceof Element ? node : document.documentElement;
+      var textField = target.closest('input, textarea, select, [contenteditable="true"]');
+      var systemTarget = target.closest('#adminOpen, #hobbyManage, #projectManage, :disabled, [aria-disabled="true"]');
+      var hit = target.closest('a[href], button, label, summary, [role="option"], [role="radio"], [role="button"]');
+      var size = 'base';
+      if (hit && !textField && !systemTarget) {
+        if (hit.matches('.next-btn')) { size = 'page-arrow'; }
+        else if (hit.matches(compactTargets)) { size = 'compact'; }
+        else if (hit.matches('.btn-primary, .agent-ball')) { size = 'primary'; }
+        else if (hit.matches('button.chip')) {
+          size = 'chip';
+          var chipHeight = getComputedStyle(hit).height;
+          if (ring.style.getPropertyValue('--cursor-chip-size') !== chipHeight) {
+            ring.style.setProperty('--cursor-chip-size', chipHeight);
+          }
+        } else { size = 'regular'; }
+      }
+      if (ring.dataset.size !== size) { ring.dataset.size = size; }
       document.documentElement.classList.toggle('cursor-text', !!textField);
-      document.documentElement.classList.toggle('cursor-system', !!systemTarget || !!disabled);
+      document.documentElement.classList.toggle('cursor-system', !!systemTarget);
     };
     var move = function (e) {
       if (e.pointerType === 'touch') { return; }
+      if (!(e.buttons & 1)) { pressed = false; }
       x = e.clientX; y = e.clientY;
       updateTarget(document.elementFromPoint(x, y));
       updateColor(x, y);
@@ -3796,17 +3811,31 @@
       if (!started || !ring.isConnected || document.hidden) { return; }
       document.documentElement.classList.add('cursor-on');
     };
+    var releasePress = function () {
+      if (!pressed) { return; }
+      pressed = false;
+      start();
+    };
+    var hide = function () {
+      releasePress();
+      document.documentElement.classList.remove('cursor-on');
+    };
 
     window.addEventListener('pointerenter', move);
     window.addEventListener('pointermove', move);
     document.addEventListener('pointerover', function (e) { if (e.pointerType !== 'touch') { updateTarget(e.target); } });
-    window.addEventListener('pointerleave', function () { document.documentElement.classList.remove('cursor-on'); });
-    window.addEventListener('blur', function () { document.documentElement.classList.remove('cursor-on'); });
+    window.addEventListener('pointerleave', hide);
+    window.addEventListener('blur', hide);
     window.addEventListener('focus', restore);
     window.addEventListener('pageshow', restore);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { restore(); } });
-    window.addEventListener('pointerdown', function (e) { pressed = true; if (!started) { move(e); } start(); });
-    window.addEventListener('pointerup', function () { pressed = false; start(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) { hide(); } else { restore(); } });
+    window.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'touch' || e.button !== 0) { return; }
+      pressed = true;
+      move(e);
+    });
+    window.addEventListener('pointerup', move);
+    window.addEventListener('pointercancel', function (e) { if (e.pointerType !== 'touch') { releasePress(); } });
   }
   initCursor();
   var initial = detectLang();
@@ -3823,6 +3852,7 @@
   initPointerEffects();
   var pager = initPager();
   initAgent(pager);
+  initAgentNotes();
   initContact();
   initFeedback();
   initAdmin();
@@ -3852,6 +3882,5 @@
     if (!btn || btn.tagName !== 'A') { return; }
     e.preventDefault();
     btn.click();
-  initAgentNotes();
   });
 })();
