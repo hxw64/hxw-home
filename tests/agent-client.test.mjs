@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+const source = await readFile(new URL('../js/script.js', import.meta.url), 'utf8');
+const start = source.indexOf('  var agentQA = {');
+const end = source.indexOf('  function submitFeedback(', start);
+assert.ok(start >= 0 && end > start, 'Digital twin entry point must exist');
+const agentSource = source.slice(start, end);
+
+function createClient(responses) {
+  const requests = [];
+  const elements = new Map();
+  function element() {
+    return {
+      children: [], listeners: {}, value: '', disabled: false,
+      classList: { add() {}, remove() {} },
+      appendChild(child) { this.children.push(child); },
+      addEventListener(type, listener) { this.listeners[type] = listener; },
+      querySelector() { return elements.get('submit'); },
+      querySelectorAll() { return []; }
+    };
+  }
+  for (const id of ['chatLog', 'chatForm', 'chatInput', 'chatQuick', 'submit', 'agentContextStatus']) {
+    elements.set(id, element());
+  }
+  elements.get('agentContextStatus').hidden = true;
+  const strings = {
+    agentHello: '你好', agentOffline: '暂时答不上来',
+    agentOfflineFallback: '固定答复：', agentNoContext: '暂时记不住上文', agentLimit: '请稍后'
+  };
+  const context = vm.createContext({
+    document: { getElementById: id => elements.get(id) || null, createElement: element },
+    window: { setTimeout, clearTimeout, setInterval, clearInterval },
+    reduceMotion: true,
+    current: 'zh',
+    AGENT_COOLDOWN_MS: 0,
+    t: key => strings[key] || key,
+    showToast() {},
+    edgeFetch: async (name, body) => {
+      requests.push({ name, body: JSON.parse(JSON.stringify(body)) });
+      const response = responses.shift();
+      if (response instanceof Error) { throw response; }
+      return response;
+    }
+  });
+  vm.runInContext(agentSource + '\ninitAgent(null);', context);
+  return {
+    requests,
+    bubbles: () => elements.get('chatLog').children.map(item => item.children[0].textContent),
+    contextStatusHidden: () => elements.get('agentContextStatus').hidden,
+    send: async text => {
+      elements.get('chatInput').value = text;
+      elements.get('chatForm').listeners.submit({ preventDefault() {} });
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  };
+}
+
+test('a known question uses AI first and the next question carries its context', async () => {
+  const client = createClient([
+    { answer: '贝贝是我的小狗。', context_supported: true },
+    { answer: '她喜欢打滚。', context_supported: true }
+  ]);
+  await client.send('贝贝是谁？');
+  await client.send('她喜欢做什么？');
+  assert.equal(client.requests.length, 2);
+  assert.equal(client.requests[0].body.question, '贝贝是谁？');
+  assert.deepEqual(client.requests[0].body.history, []);
+  assert.deepEqual(client.requests[1].body.history, [{ question: '贝贝是谁？', answer: '贝贝是我的小狗。' }]);
+  assert.equal(client.bubbles().at(-1), '她喜欢打滚。');
+  assert.equal(client.contextStatusHidden(), true);
+});
+
+test('an older service is not treated as having conversation memory', async () => {
+  const client = createClient([{ answer: '贝贝是我的小狗。' }, { answer: '我不知道。' }]);
+  await client.send('贝贝是谁？');
+  await client.send('她喜欢做什么？');
+  assert.equal(client.contextStatusHidden(), false);
+  assert.ok(!client.bubbles().includes('暂时记不住上文'));
+  assert.deepEqual(client.requests[1].body.history, []);
+});
+
+test('the status disappears once the service supports conversation memory', async () => {
+  const client = createClient([{ answer: '你好。' }, { answer: '你好呀。', context_supported: true }]);
+  await client.send('你好');
+  assert.equal(client.contextStatusHidden(), false);
+  await client.send('你好呀');
+  assert.equal(client.contextStatusHidden(), true);
+});
+
+test('an unavailable AI service uses a clearly labelled local answer', async () => {
+  const client = createClient([new Error('offline')]);
+  await client.send('贝贝是谁？');
+  assert.equal(client.requests.length, 1);
+  assert.match(client.bubbles().at(-1), /^固定答复：贝贝是我家的小狗/);
+});

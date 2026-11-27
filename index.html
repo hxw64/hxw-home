@@ -320,6 +320,7 @@
       <section class="card agent">
         <h2 data-i18n="agentTitle">数字分身</h2>
         <p class="sub-text" data-i18n="agentIntro">你可以问我关于我的问题</p>
+        <p id="agentContextStatus" class="agent-context-status" role="status" data-i18n="agentNoContext" hidden>暂不支持连续追问</p>
         <ul id="chatLog" class="chat-log" aria-live="polite"></ul>
         <div class="chat-quick" id="chatQuick">
           <button type="button" class="chip" data-i18n="qWho">你是谁</button>
@@ -332,7 +333,7 @@
           <input id="chatInput" type="text" maxlength="60" data-i18n-placeholder="chatPlaceholder" placeholder="问我点什么…" />
           <button class="btn btn-primary" type="submit" data-i18n="chatSend">发送</button>
         </form>
-        <p class="privacy-note" data-i18n="agentDisclaimer">回答由 AI 生成，仅供参考</p>
+        <p class="privacy-note" data-i18n="agentDisclaimer">对话发送至 AI 服务，刷新清除本页记录。回答仅供参考。</p>
       </section>
     </div>
   </main>
