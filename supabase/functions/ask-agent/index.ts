@@ -55,10 +55,22 @@ type Material = {
   title: string;
   alternateTitle: string;
   details: string;
+  tags?: string[];
 };
 
 const SEAL_ID = '1f8d0d48-7f0b-4a5c-9a3d-000000000002';
 const MATERIAL_BUDGET = 8000;
+const PROJECT_TERMS = [
+  /\bvibe[\s-]*coding\b/i,
+  /\bcodex\b/i,
+  /\bchat[\s-]*gpt\b/i,
+  /\bdeep[\s-]*seek[\s-]*harness\b/i,
+  /\bdeep[\s-]*works\b/i,
+  /留言板|\b(?:guestbook|message board)\b/i,
+  /手机(?:端)?(?:菜单|导航)|\bmobile (?:menu|navigation)\b/i,
+  /数字分身|\bdigital twin\b/i
+];
+const compact = (value: string) => value.toLowerCase().replace(/[\p{P}\s]/gu, '');
 const isRow = (value: unknown): value is Row => !!value && typeof value === 'object' && !Array.isArray(value);
 const asText = (value: unknown) => typeof value === 'string' ? value.trim() : '';
 
@@ -75,24 +87,30 @@ function hobbyText(html: string) {
     .replace(/\s+/g, ' ').trim();
 }
 
-function projectDetails(row: Row, lang: string) {
+function projectDetails(row: Row, lang: string, tags: string[]) {
   const primary = row['highlights_' + lang];
   const secondary = row['highlights_' + (lang === 'en' ? 'zh' : 'en')];
   const highlights = Array.isArray(primary) && primary.length ? primary : secondary;
   const contributions = Array.isArray(highlights)
     ? highlights.filter(isRow).map(({ label, text }) => [asText(label), asText(text)].filter(Boolean).join(' — '))
     : [];
-  const tags = Array.isArray(row.tags) ? row.tags.map(asText).filter(Boolean) : [];
   return [localized(row, 'summary', lang), ...contributions, localized(row, 'reflection', lang), tags.join(', ')]
     .filter(Boolean).join('\n');
 }
 
 function materialScore(material: Material, question: string) {
-  const compact = (value: string) => value.toLowerCase().replace(/[\p{P}\s]/gu, '');
   const query = compact(question);
   const mentioned = [material.title, material.alternateTitle].map(compact)
     .some(title => title.length > 1 && query.includes(title));
-  if (mentioned) { return 2; }
+  if (mentioned) { return 3; }
+  if (material.topic === 'project') {
+    const matchesTag = material.tags?.some(tag => {
+      const keyword = compact(tag);
+      const minLength = /[\u3400-\u9fff]/u.test(keyword) ? 3 : 4;
+      return keyword.length >= minLength && query.includes(keyword);
+    });
+    if (matchesTag || PROJECT_TERMS.some(term => term.test(question) && term.test(material.details))) { return 2; }
+  }
   if (material.topic === 'seal' && /篆刻|纂刻|刻章|印章|\bseals?\b|\bcarv(?:e|ing)/i.test(question)) { return 1; }
   if (material.topic === 'project' && /项目|作品|主页|\bprojects?\b|\bportfolio\b|\bhomepage\b/i.test(question)) { return 1; }
   return 0;
@@ -132,10 +150,13 @@ async function loadMaterials(
       alternateTitle: localized(row, 'title', lang === 'en' ? 'zh' : 'en'),
       details: hobbyText(localized(row, 'content', lang))
     })),
-    ...(projects || []).filter(row => row.is_published === true).map((row): Material => ({
-      topic: 'project', source: 'homepage', title: localized(row, 'title', lang),
-      alternateTitle: localized(row, 'title', lang === 'en' ? 'zh' : 'en'), details: projectDetails(row, lang)
-    })),
+    ...(projects || []).filter(row => row.is_published === true).map((row): Material => {
+      const tags = Array.isArray(row.tags) ? row.tags.map(asText).filter(Boolean) : [];
+      return {
+        topic: 'project', source: 'homepage', title: localized(row, 'title', lang),
+        alternateTitle: localized(row, 'title', lang === 'en' ? 'zh' : 'en'), details: projectDetails(row, lang, tags), tags
+      };
+    }),
     ...(notes || []).filter(row => row.enabled === true && (row.topic === 'seal' || row.topic === 'project')).map((row): Material => ({
       topic: row.topic === 'seal' ? 'seal' : 'project', source: 'supplement', title: asText(row.title),
       alternateTitle: '', details: localized(row, 'body', lang)
@@ -164,23 +185,39 @@ async function loadMaterials(
 function answerFromMaterials(entries: Material[], question: string, previousQuestions: string[], lang: string) {
   const projects = entries.filter(item => item.topic === 'project');
   const sealQuestion = /篆刻|纂刻|刻章|印章|\bseals?\b|\bcarv(?:e|ing)/i.test(question);
+  const problemQuestion = /哪些问题|什么问题|困难|挑战|难点|遇到|遇过|碰到|(?:怎么|如何)解决|\b(?:problems?|issues?|challenges?|difficulties|troubleshoot\w*)\b/i.test(question);
   const overview = /哪些项目|什么项目|哪些作品|\b(?:what|which|list)\b.*\bprojects\b/i.test(question);
-  if (overview && projects.length) {
-    const names = [...new Set(projects.map(item => item.title))].slice(0, 5);
+  const matchingProjects = projects.filter(item => materialScore(item, question) === 2);
+  const overviewProjects = matchingProjects.length ? matchingProjects : projects;
+  if (overview && !problemQuestion && overviewProjects.length) {
+    const names = [...new Set(overviewProjects.map(item => item.title))].slice(0, 5);
     return lang === 'en' ? 'My projects include ' + names.join(', ') + '.' : '我做过的项目包括' + names.join('、') + '。';
   }
 
   const questions = sealQuestion ? [question] : [question, ...previousQuestions.slice().reverse()];
-  const named = questions.map(text => entries.filter(item => materialScore(item, text) === 2))
-    .find(matches => matches.length) || [];
+  const named = questions.map(text => {
+    const exact = entries.filter(item => materialScore(item, text) === 3);
+    return exact.length ? exact : projects.filter(item => materialScore(item, text) === 2);
+  }).find(matches => matches.length) || [];
   const pool = named.length ? named : sealQuestion ? entries.filter(item => item.topic === 'seal') : [];
-  if (pool.filter(item => item.topic === 'project' && item.source === 'homepage').length > 1) {
+  const homepageMatches = pool.filter(item => item.topic === 'project' && item.source === 'homepage');
+  const additionalProjects = new Set(pool.filter(item => item.topic === 'project' && item.source === 'supplement'
+    && !homepageMatches.some(home => home.title === item.title || home.alternateTitle === item.title)
+  ).map(item => item.title));
+  if (homepageMatches.length + additionalProjects.size > 1) {
     return lang === 'en' ? 'Which project would you like to know about?' : '你想了解哪一个项目？';
   }
   const names = new Set(pool.flatMap(item => [item.title, item.alternateTitle].filter(Boolean)));
   const related = entries.filter(item => pool.includes(item) || names.has(item.title) || names.has(item.alternateTitle));
   const lines = related.flatMap(item => item.details.split('\n')).filter(Boolean);
-  const tech = /技术|用了什么|网页技术|tools?|technolog|stack/i.test(question);
+  if (problemQuestion && pool.some(item => item.topic === 'project')) {
+    const problems = lines.filter(line => /原来|曾经|遇到|超时|故障|出错|留白太多|无法|(?:问题|困难|挑战)[：:]|crowded|too much|could not|couldn't|timed? out|timeouts?|\b(?:problem|issue|challenge)\s*:/i.test(line));
+    if (!problems.length) {
+      return lang === 'en' ? 'I do not have a confirmed account of those problems yet.' : '目前没有可确认的具体问题和解决过程。';
+    }
+    return problems.slice(0, 3).join('\n\n').slice(0, 450).trim();
+  }
+  const tech = /技术|工具|用了什么|tools?|technolog|stack/i.test(question);
   const techLines = tech ? lines.filter(line => /HTML|CSS|JavaScript|\bJS\b|Supabase|Codex|ChatGPT|技术|framework/i.test(line)) : [];
   return (techLines.length ? techLines : lines).slice(0, 3).join('\n').slice(0, 300).trim();
 }

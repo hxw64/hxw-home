@@ -194,3 +194,70 @@ test('an unavailable model can return current materials and never repeats a disa
   assert.equal(disabled.status, 502);
   assert.equal(disabled.data.answer, undefined);
 });
+
+test('Vibe Coding questions can use enabled notes without the full project title', async () => {
+  upstreamStatus = 503;
+  materialRows.projects.push({
+    is_published: true, title_zh: '何欣蔚个人主页', title_en: 'Personal Homepage',
+    summary_zh: '个人主页项目介绍。', tags: ['Vibe Coding']
+  });
+  const note = {
+    enabled: true, topic: 'project', title: '何欣蔚个人主页',
+    body_zh: '我用 Codex、ChatGPT、DeepSeek Harness 和 DeepWorks 辅助开发。\n\n手机端的导航原来容易挤在顶栏。我把页面链接收进可展开的菜单。\n\n数字分身上线时遇到模型接口超时。我给请求加了等待上限。',
+    body_en: 'The navigation felt crowded on phones. I moved links into an expandable menu.'
+  };
+  materialRows.agent_notes.push(note);
+  const question = '你再vibecoding项目中遇到了哪些问题';
+  const result = await ask({ question });
+  assert.equal(result.status, 200);
+  assert.match(result.data.answer, /可展开的菜单/);
+  assert.match(result.data.answer, /模型接口超时.*等待上限/);
+  assert.doesNotMatch(result.data.answer, /个人主页项目介绍/);
+
+  const tools = await ask({ question: 'Vibe Coding 用了哪些工具？' });
+  assert.match(tools.data.answer, /DeepSeek Harness 和 DeepWorks/);
+
+  const english = await ask({ question: 'What challenges did you face with vibe-coding?' });
+  assert.match(english.data.answer, /crowded on phones.*expandable menu/);
+
+  note.enabled = false;
+  const disabled = await ask({ question });
+  assert.equal(disabled.status, 200);
+  assert.doesNotMatch(disabled.data.answer, /可展开的菜单|模型接口超时/);
+});
+
+test('a full project name wins over a shared Vibe Coding tag', async () => {
+  upstreamStatus = 503;
+  materialRows.projects.push(
+    { is_published: true, title_zh: '个人主页', summary_zh: '主页内容。', tags: ['Vibe Coding'] },
+    { is_published: true, title_zh: '课程看板', summary_zh: '课程看板内容。', tags: ['Vibe Coding'] }
+  );
+  const specific = await ask({ question: '介绍用 Vibe Coding 做的课程看板' });
+  assert.match(specific.data.answer, /课程看板内容/);
+  assert.doesNotMatch(specific.data.answer, /主页内容/);
+  const ambiguous = await ask({ question: '聊聊 Vibe Coding 的项目' });
+  assert.equal(ambiguous.data.answer, '你想了解哪一个项目？');
+});
+
+test('project tags and tool names from enabled notes can independently identify a project', async () => {
+  upstreamStatus = 503;
+  materialRows.projects.push(
+    { is_published: true, title_zh: '路线工具', summary_zh: '支持在地图上规划散步路线。', tags: ['步行路线'] },
+    { is_published: true, title_zh: '个人主页', summary_zh: '展示我的经历和作品。', tags: ['Vibe Coding'] }
+  );
+  const note = { enabled: true, topic: 'project', title: '个人主页', body_zh: '我用 DeepSeek Harness 和 DeepWorks 辅助开发。' };
+  materialRows.agent_notes.push(note);
+
+  const route = await ask({ question: '说说你做的步行路线功能。' });
+  assert.match(route.data.answer, /规划散步路线/);
+  assert.doesNotMatch(route.data.answer, /展示我的经历/);
+
+  const tools = await ask({ question: 'DeepWorks 是你用过的工具吗？' });
+  assert.match(tools.data.answer, /DeepSeek Harness 和 DeepWorks/);
+  assert.doesNotMatch(tools.data.answer, /规划散步路线/);
+
+  note.enabled = false;
+  const disabled = await ask({ question: 'DeepWorks 是你用过的工具吗？' });
+  assert.equal(disabled.status, 502);
+  assert.equal(disabled.data.answer, undefined);
+});
