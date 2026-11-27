@@ -208,9 +208,17 @@ h1{margin:0 0 8px;font-size:36px;font-weight:700}
 .sub-text{margin:0;color:var(--muted);font-weight:400}
 .tag-list{list-style:none;display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0}
 .tag-list li{padding:6px 16px;border-radius:999px;background:var(--tag-bg);color:var(--tag-text);font-size:16px;font-weight:500}
-.email-line{color:var(--text);font-weight:500;word-break:break-all;text-decoration:underline;text-decoration-color:var(--link-underline)}
+.contact-email{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.email-line{min-width:0;color:var(--text);font-weight:500;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:var(--link-underline)}
 .email-line:hover{color:var(--coral-dark);text-decoration-color:var(--coral)}
-.contact .btn{margin-top:14px;color:#fff}
+.contact .contact-copy{min-height:44px;padding:6px 10px;white-space:nowrap}
+@media (max-width:640px){.contact-email{column-gap:8px}.email-line{font-size:15px}}
+@media (max-width:360px){
+  .card.contact{padding-inline:12px}
+  .contact-email{column-gap:6px}
+  .email-line{font-size:14px}
+  .contact .contact-copy{padding-inline:8px;font-size:13px}
+}
 .msg-form{display:flex;flex-direction:column;gap:12px;margin-top:6px}
 .msg-form label{font-weight:600}
 .msg-form input,

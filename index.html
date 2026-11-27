@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>何欣蔚 | 个人主页</title>
-  <meta name="description" content="何欣蔚的个人主页：天津大学智能医学工程本科生" />
+  <meta name="description" content="何欣蔚的个人主页：天津大学与香港理工大学合办的智能医学工程（脑机接口方向）本科在读" />
   <meta name="msvalidate.01" content="0C9BA0104D65E89E50443BC66BEAABEB" />
   <script>
     (function () {
@@ -154,7 +154,7 @@
 
     <section class="card about" id="about">
       <h2 data-i18n="aboutTitle">关于我</h2>
-      <p data-i18n="aboutText1">我是何欣蔚，天津大学智能医学工程专业本科生</p>
+      <p data-i18n="aboutText1">我是何欣蔚，就读于天津大学与香港理工大学联合开设的智能医学工程（脑机接口方向）本科专业。</p>
       <p data-i18n="aboutText2">我喜欢探索新鲜事物，也喜欢音乐</p>
       <p data-i18n="aboutText3">我偏爱小狗，偏爱那些毛茸茸、真诚而热烈的灵魂</p>
     </section>
@@ -165,7 +165,10 @@
         <button id="hobbyManage" class="admin-edit-btn" type="button" data-admin-only data-i18n="hobbyManage" hidden>管理爱好</button>
       </div>
       <h3 class="sub-title" data-i18n="eduLabel">教育背景</h3>
-      <p class="sub-text" data-i18n="eduText">天津大学 · 智能医学工程 · 本科在读</p>
+      <p class="sub-text">
+        <span data-i18n="eduSchools">天津大学 × 香港理工大学</span><br />
+        <span data-i18n="eduText">智能医学工程（脑机接口方向）· 本科在读</span>
+      </p>
       <h3 class="sub-title" data-i18n="interestLabel">兴趣与特长</h3>
       <ul id="hobbyList" class="tag-list hobby-list" aria-label="兴趣与特长" data-i18n-aria="interestLabel">
         <li><button class="hobby-tag" type="button" data-hobby-id="1f8d0d48-7f0b-4a5c-9a3d-000000000001" data-i18n="tagErhu">二胡</button></li>
@@ -205,9 +208,10 @@
 
     <section class="card contact" id="contact">
       <h2 data-i18n="contactTitle">联系我</h2>
-      <p data-i18n="contactHint">欢迎联系我</p>
-      <p><a class="email-line" href="mailto:xinwei_he@tju.edu.cn"><span data-i18n="emailLabel">邮箱：</span>xinwei_he@tju.edu.cn</a></p>
-      <a class="btn btn-primary" href="mailto:xinwei_he@tju.edu.cn" data-i18n="sendEmailBtn">发送邮件</a>
+      <div class="contact-email">
+        <a id="contactEmail" class="email-line" href="mailto:xinwei_he@tju.edu.cn">xinwei_he@tju.edu.cn</a>
+        <button id="contactCopy" class="chip contact-copy" type="button" data-i18n="copyEmail" hidden>复制邮箱</button>
+      </div>
     </section>
 
           </div>

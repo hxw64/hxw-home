@@ -53,12 +53,13 @@
       boardError: '留言加载失败',
       retry: '重试',
       aboutTitle: '关于我',
-      aboutText1: '我是何欣蔚，天津大学智能医学工程专业本科生',
+      aboutText1: '我是何欣蔚，就读于天津大学与香港理工大学联合开设的智能医学工程（脑机接口方向）本科专业。',
       aboutText2: '我喜欢探索新鲜事物，也喜欢音乐',
       aboutText3: '我偏爱小狗，偏爱那些毛茸茸、真诚而热烈的灵魂',
       skillsTitle: '经历与技能',
       eduLabel: '教育背景',
-      eduText: '天津大学 · 智能医学工程 · 本科在读',
+      eduSchools: '天津大学 × 香港理工大学',
+      eduText: '智能医学工程（脑机接口方向）· 本科在读',
       interestLabel: '兴趣与特长',
       tagErhu: '二胡',
       tagSeal: '篆刻',
@@ -186,9 +187,9 @@
       hobbyImageTypeLabel: '图片',
       hobbyVideoTypeLabel: '视频',
       contactTitle: '联系我',
-      contactHint: '欢迎联系我',
-      emailLabel: '邮箱：',
-      sendEmailBtn: '发送邮件',
+      copyEmail: '复制邮箱',
+      emailCopied: '邮箱已复制',
+      emailCopyError: '无法自动复制，请手动复制邮箱地址。',
       boardTitle: '留言板',
       nickLabel: '昵称',
       msgLabel: '留言',
@@ -324,12 +325,13 @@
       boardError: 'Could not load messages',
       retry: 'Retry',
       aboutTitle: 'About Me',
-      aboutText1: 'I am He Xinwei, an undergraduate in Intelligent Medical Engineering at Tianjin University',
+      aboutText1: 'I am He Xinwei, an undergraduate in Intelligent Medical Engineering (Brain-Computer Interface Track) at the TJU–PolyU Shenzhen Institute of Future Technology.',
       aboutText2: 'I like exploring new things and I love music',
       aboutText3: 'I have a special fondness for dogs, for those furry souls so sincere and full of warmth.',
       skillsTitle: 'Experience & Skills',
       eduLabel: 'Education',
-      eduText: 'Tianjin University · Intelligent Medical Engineering · Undergraduate',
+      eduSchools: 'Tianjin University × The Hong Kong Polytechnic University',
+      eduText: 'Intelligent Medical Engineering (Brain-Computer Interface Track) · Undergraduate',
       interestLabel: 'Interests & Skills',
       tagErhu: 'Erhu',
       tagSeal: 'Seal carving',
@@ -457,9 +459,9 @@
       hobbyImageTypeLabel: 'Image',
       hobbyVideoTypeLabel: 'Video',
       contactTitle: 'Contact Me',
-      contactHint: 'Feel free to contact me',
-      emailLabel: 'Email: ',
-      sendEmailBtn: 'Send Email',
+      copyEmail: 'Copy email',
+      emailCopied: 'Email copied',
+      emailCopyError: 'Could not copy automatically. Please copy the email address manually.',
       boardTitle: 'Message Board',
       nickLabel: 'Nickname',
       msgLabel: 'Message',
@@ -2647,6 +2649,21 @@
     if (editorHobbyId) { renderHobbyEditorList(); renderHobbyMediaEditor(); }
     if (agentGreeting) { agentGreeting.textContent = dict[lang].agentHello; }
   }
+  function initContact() {
+    var email = document.getElementById('contactEmail');
+    var button = document.getElementById('contactCopy');
+    if (!email || !button) { return; }
+
+    button.addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(email.textContent.trim());
+        showToast(t('emailCopied'), 'success');
+      } catch (error) {
+        showToast(t('emailCopyError'), 'error');
+      }
+    });
+    button.hidden = false;
+  }
   function initBoard() {
     var form = document.getElementById('msgForm');
     var anonBox = document.getElementById('msgAnon');
@@ -3644,6 +3661,7 @@
   initPointerEffects();
   var pager = initPager();
   initAgent(pager);
+  initContact();
   initFeedback();
   initAdmin();
 
