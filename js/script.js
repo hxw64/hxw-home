@@ -27,8 +27,26 @@
       agentDisclaimer: '对话发送至 AI 服务，刷新清除本页记录。回答仅供参考。',
       qWho: '你是谁',
       qStudy: '学校和专业',
-      qSkill: '你的特长',
-      qHobby: '你的爱好',
+      qSeal: '聊聊篆刻',
+      qProjects: '做过哪些项目？',
+      agentNotesTitle: '分身资料',
+      agentNotesEntry: '资料条目',
+      agentNotesNew: '＋ 新建资料',
+      agentNotesTopic: '主题',
+      agentNotesProject: '项目',
+      agentNotesName: '标题（项目请填写项目名）',
+      agentNotesEn: '英文内容（可选）',
+      agentNotesEnable: '启用回答',
+      agentNotesShare: '启用后，访客可通过聊天了解这条资料。',
+      agentNotesDraft: '草稿',
+      agentNotesActive: '已启用',
+      agentNotesLoad: '正在加载资料…',
+      agentNotesLoadError: '暂时无法读取资料。',
+      agentNotesRetry: '重新加载',
+      agentNotesSave: '保存资料',
+      agentNotesSaved: '资料已保存',
+      agentNotesSaveError: '未能保存资料，请重试。',
+      agentNotesRequired: '请填写标题和中文内容。',
       qContact: '怎么联系你',
       feedbackLink: '留言反馈',
       feedbackTitle: '反馈',
@@ -299,8 +317,26 @@
       agentDisclaimer: 'Messages are sent to an AI service. Refreshing clears this page’s chat. Responses are for reference only.',
       qWho: 'Who are you',
       qStudy: 'School and major',
-      qSkill: 'Your skills',
-      qHobby: 'Your hobbies',
+      qSeal: 'Tell me about seal carving',
+      qProjects: 'What projects have you worked on?',
+      agentNotesTitle: 'Digital twin notes',
+      agentNotesEntry: 'Note',
+      agentNotesNew: '＋ New note',
+      agentNotesTopic: 'Topic',
+      agentNotesProject: 'Project',
+      agentNotesName: 'Title (use the project name for project notes)',
+      agentNotesEn: 'English content (optional)',
+      agentNotesEnable: 'Use in answers',
+      agentNotesShare: 'Once enabled, visitors can learn about this note through chat.',
+      agentNotesDraft: 'Draft',
+      agentNotesActive: 'Enabled',
+      agentNotesLoad: 'Loading notes…',
+      agentNotesLoadError: 'Could not load notes.',
+      agentNotesRetry: 'Reload notes',
+      agentNotesSave: 'Save note',
+      agentNotesSaved: 'Note saved',
+      agentNotesSaveError: 'Could not save this note. Please try again.',
+      agentNotesRequired: 'Enter a title and Chinese content.',
       qContact: 'How to contact you',
       feedbackLink: 'Feedback',
       feedbackTitle: 'Feedback',
@@ -606,6 +642,7 @@
   var AGENT_COOLDOWN_MS = 5000;
 
   var adminToken = null;
+  var closeAgentNotes = null;
   var ADMIN_KEY = 'admin_token';
   try { adminToken = sessionStorage.getItem(ADMIN_KEY); } catch (e) { adminToken = null; }
 
@@ -695,6 +732,7 @@
     try { sessionStorage.removeItem(ADMIN_KEY); } catch (e) {}
     closeProjectEditor();
     if (typeof closeHobbyEditor === 'function') { closeHobbyEditor(); }
+    if (closeAgentNotes) { closeAgentNotes(false); }
     updateAdminUI();
     renderProjects();
     return renderBoard();
@@ -1459,7 +1497,7 @@
     return value;
   }
   function syncModalLock() {
-    var ids = ['feedbackModal', 'adminModal', 'projectDetailModal', 'projectEditorModal', 'hobbyDetailModal', 'hobbyEditorModal'];
+    var ids = ['feedbackModal', 'adminModal', 'projectDetailModal', 'projectEditorModal', 'hobbyDetailModal', 'hobbyEditorModal', 'agentNotesModal'];
     var open = false;
     for (var i = 0; i < ids.length; i++) {
       var node = document.getElementById(ids[i]);
@@ -3247,16 +3285,14 @@
     zh: [
       { keys: ['贝贝', '小狗', '狗', '宠物'], a: '贝贝是我家的小狗，名字来自旺旺仙贝，活泼聪慧，最爱打滚' },
       { keys: ['二胡'], a: '二胡我学了十二年，最喜欢《三门峡畅想曲》，每次演出都很难忘' },
-      { keys: ['篆刻', '刻章', '印章'], a: '我刻过很多章，欢迎大家找我刻章，一刀一刀雕出作品特别有成就感' },
       { keys: ['音乐', '歌手', 'coldplay', '听歌'], a: '最喜欢 Coldplay，心情不好会听 Welcome Home Son' },
       { keys: ['贵州菜', '粽子', '吃', '菜'], a: '啥都爱吃，最喜欢贵州菜；粽子必须是咸的，灰粽！' },
       { keys: ['脑机接口', '研究方向'], a: '我最感兴趣的是非侵入式脑机接口' },
       { keys: ['羽毛球'], a: '我喜欢看羽毛球比赛' },
       { keys: ['你是谁', '介绍一下', '自我介绍', '名字', '谁'], a: '我是何欣蔚，天津大学智能医学工程专业本科生' },
       { keys: ['学校', '专业', '天津大学', '学什么', '就读'], a: '我在天津大学读智能医学工程' },
-      { keys: ['特长', '技能', '会什么', '二胡', '篆刻'], a: '我的特长是二胡和篆刻' },
+      { keys: ['特长', '技能', '会什么'], a: '我的特长是二胡和篆刻' },
       { keys: ['爱好', '兴趣', '喜欢什么', '音乐', '小狗', '狗'], a: '我喜欢探索新鲜事物，也喜欢音乐，还特别偏爱小狗' },
-      { keys: ['项目', '作品', '做过什么', '学习与探索'], a: '我的首个项目是何欣蔚个人主页，通过 Vibe Coding 完成，包含数字分身、留言板和暗黑模式' },
       { keys: ['联系', '邮箱', '邮件', '怎么找'], a: '可以发邮件到 xinwei_he@tju.edu.cn' },
       { keys: ['留言', '留言板'], a: '第三屏是留言板，欢迎留言' },
       { keys: ['你好', '您好', '嗨', '在吗'], a: '你好，我是何欣蔚的数字分身，问点你感兴趣的' }
@@ -3264,16 +3300,14 @@
     en: [
       { keys: ['dog', 'pet', 'beibei'], a: 'Beibei is my dog. Her name comes from a rice-cracker brand. She is lively and smart and loves rolling around' },
       { keys: ['erhu'], a: 'I have played the erhu for 12 years. My favourite piece is Sanmenxia Capriccio' },
-      { keys: ['seal carving', 'seal', 'carving'], a: 'I have carved many seals and I am happy to carve one for you' },
       { keys: ['music', 'singer', 'coldplay'], a: 'My favourite band is Coldplay. When I feel down I listen to Welcome Home Son' },
       { keys: ['food', 'eat', 'guizhou'], a: 'I love all kinds of food, especially Guizhou cuisine. And zongzi must be savoury' },
       { keys: ['brain', 'bci', 'research'], a: 'My main interest is non-invasive brain-computer interfaces' },
       { keys: ['badminton'], a: 'I enjoy watching badminton matches' },
       { keys: ['who are you', 'your name', 'introduce', 'who'], a: 'I am He Xinwei, an undergraduate in Intelligent Medical Engineering at Tianjin University' },
       { keys: ['school', 'major', 'university', 'study'], a: 'I study Intelligent Medical Engineering at Tianjin University' },
-      { keys: ['skill', 'specialty', 'erhu', 'seal'], a: 'My specialties are the erhu and seal carving' },
+      { keys: ['skill', 'specialty'], a: 'My specialties are the erhu and seal carving' },
       { keys: ['hobby', 'interest', 'music', 'dog'], a: 'I like exploring new things and music, and I am especially fond of dogs' },
-      { keys: ['project', 'work', 'portfolio'], a: 'My first project is my personal homepage, built through Vibe Coding with a digital twin, message board, and dark mode' },
       { keys: ['contact', 'email', 'reach'], a: 'You can email me at xinwei_he@tju.edu.cn' },
       { keys: ['message', 'board', 'comment'], a: 'The third screen has a message board' },
       { keys: ['hello', 'hey', 'hi there'], a: 'Hi, I am the digital twin of He Xinwei. Ask me what you like' }
@@ -3293,13 +3327,141 @@
   }
 
   function askModel(text, history) {
-    return edgeFetch('ask-agent', { question: String(text).slice(0, 60), lang: current, history: history }).then(function (data) {
+    return edgeFetch('ask-agent', { question: String(text).slice(0, 200), lang: current, history: history }).then(function (data) {
       if (!data || !data.answer) { throw new Error('empty'); }
       return { answer: String(data.answer).trim(), contextSupported: data.context_supported === true };
     });
   }
 
   var agentGreeting = null;
+
+  function initAgentNotes() {
+    var modal = document.getElementById('agentNotesModal');
+    var open = document.getElementById('agentNotesOpen');
+    if (!modal || !open) { return; }
+    var close = document.getElementById('agentNotesClose');
+    var form = document.getElementById('agentNotesForm');
+    var fields = document.getElementById('agentNotesFields');
+    var entry = document.getElementById('agentNotesEntry');
+    var topic = document.getElementById('agentNotesTopic');
+    var name = document.getElementById('agentNotesName');
+    var zh = document.getElementById('agentNotesZh');
+    var en = document.getElementById('agentNotesEn');
+    var enabled = document.getElementById('agentNotesEnabled');
+    var status = document.getElementById('agentNotesStatus');
+    var retry = document.getElementById('agentNotesRetry');
+    var notes = [];
+    var revision = 0;
+    var saving = false;
+
+    function fill() {
+      var selected = notes.find(function (note) { return note.id === entry.value; });
+      topic.value = selected ? selected.topic : 'seal';
+      name.value = selected ? selected.title : '';
+      zh.value = selected ? selected.body_zh : '';
+      en.value = selected ? selected.body_en : '';
+      enabled.checked = selected ? selected.enabled : false;
+    }
+
+    function renderEntries(id) {
+      entry.replaceChildren();
+      entry.add(new Option(t('agentNotesNew'), ''));
+      notes.forEach(function (note) {
+        var label = note.title + ' · ' + t(note.enabled ? 'agentNotesActive' : 'agentNotesDraft');
+        entry.add(new Option(label, note.id));
+      });
+      entry.value = id || '';
+      fill();
+    }
+
+    function setStatus(key) {
+      status.textContent = key ? t(key) : '';
+      status.hidden = !key;
+    }
+
+    function load() {
+      var request = ++revision;
+      fields.disabled = true;
+      fields.hidden = true;
+      retry.hidden = true;
+      setStatus('agentNotesLoad');
+      apiFetch('agent_notes?select=id,topic,title,body_zh,body_en,enabled&order=updated_at.desc,id.asc').then(function (rows) {
+        if (request !== revision) { return; }
+        if (!Array.isArray(rows)) { throw new Error('notes'); }
+        notes = rows;
+        renderEntries();
+        fields.disabled = false;
+        fields.hidden = false;
+        setStatus('');
+      }).catch(function () {
+        if (request !== revision) { return; }
+        setStatus('agentNotesLoadError');
+        retry.hidden = false;
+      });
+    }
+
+    closeAgentNotes = function (restoreFocus) {
+      if (modal.hidden) { return; }
+      ++revision;
+      saving = false;
+      modal.hidden = true;
+      notes = [];
+      entry.replaceChildren();
+      form.reset();
+      syncModalLock();
+      if (restoreFocus) { open.focus(); }
+    };
+
+    function dismiss() {
+      if (!saving) { closeAgentNotes(true); }
+    }
+
+    open.addEventListener('click', function () {
+      if (!adminToken) { return; }
+      modal.hidden = false;
+      syncModalLock();
+      close.focus();
+      load();
+    });
+    close.addEventListener('click', dismiss);
+    document.getElementById('agentNotesCancel').addEventListener('click', dismiss);
+    retry.addEventListener('click', load);
+    entry.addEventListener('change', fill);
+    modal.addEventListener('click', function (e) {
+      if (e.target.hasAttribute('data-agent-notes-close')) { dismiss(); }
+    });
+    modal.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { dismiss(); }
+      else { trapFocus(modal, e); }
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!adminToken || saving || fields.disabled) { return; }
+      var payload = { topic: topic.value, title: name.value.trim(), body_zh: zh.value.trim(), body_en: en.value.trim(), enabled: enabled.checked };
+      if (!payload.title || !payload.body_zh) { showToast(t('agentNotesRequired'), 'error'); return; }
+      var id = entry.value;
+      var request = revision;
+      saving = true;
+      fields.disabled = true;
+      close.focus();
+      apiFetch(id ? 'agent_notes?id=eq.' + encodeURIComponent(id) : 'agent_notes', {
+        method: id ? 'PATCH' : 'POST', prefer: 'return=representation', body: payload
+      }).then(function (rows) {
+        if (request !== revision) { return; }
+        if (!Array.isArray(rows) || !rows[0]) { throw new Error('notes'); }
+        var saved = rows[0];
+        notes = [saved].concat(notes.filter(function (note) { return note.id !== saved.id; }));
+        renderEntries(saved.id);
+        showToast(t('agentNotesSaved'), 'success');
+      }).catch(function () {
+        if (request === revision) { showToast(t('agentNotesSaveError'), 'error'); }
+      }).then(function () {
+        if (request !== revision) { return; }
+        saving = false;
+        fields.disabled = false;
+      });
+    });
+  }
 
   function initAgent(pager) {
     var log = document.getElementById('chatLog');
@@ -3399,7 +3561,7 @@
     };
 
     var send = function (text) {
-      var value = String(text || '').trim().slice(0, 60);
+      var value = String(text || '').trim().slice(0, 200);
       if (!value || agentBusy) { return; }
       var now = Date.now();
       if (now < agentAllowAt) { showToast(t('agentLimit'), 'error'); return; }
@@ -3690,5 +3852,6 @@
     if (!btn || btn.tagName !== 'A') { return; }
     e.preventDefault();
     btn.click();
+  initAgentNotes();
   });
 })();

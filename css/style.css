@@ -1152,11 +1152,13 @@ button:focus:not(:focus-visible){outline:none}
 .editor-language legend{padding:0 6px;font-size:14px;font-weight:700;color:var(--text)}
 .editor-field{display:flex;flex-direction:column;gap:6px;margin-top:11px}
 .editor-field > span,.editor-subhead > span,.editor-subhead > div > span{font-size:13px;font-weight:700}
-.editor-field input,.editor-field textarea,.contribution-editor-row input,.contribution-editor-row textarea,.project-image-fields input{
+.editor-field input,.editor-field select,.editor-field textarea,.contribution-editor-row input,.contribution-editor-row textarea,.project-image-fields input{
   box-sizing:border-box;width:100%;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--text);font:inherit;font-size:14px;
 }
 .editor-field textarea{resize:vertical;line-height:1.55}
-.editor-field input:focus,.editor-field textarea:focus,.contribution-editor-row input:focus,.contribution-editor-row textarea:focus,.project-image-fields input:focus{outline:none;border-color:var(--coral);box-shadow:0 0 0 3px rgba(255,107,87,.15)}
+.editor-field input:focus,.editor-field select:focus,.editor-field textarea:focus,.contribution-editor-row input:focus,.contribution-editor-row textarea:focus,.project-image-fields input:focus{outline:none;border-color:var(--coral);box-shadow:0 0 0 3px rgba(255,107,87,.15)}
+.agent-notes-fields{min-width:0;border:0;margin:0;padding:0}
+.agent-notes-fields .switch-field{margin-top:14px}
 .editor-sort-field{margin:0}
 .editor-subgroup{margin-top:14px}
 .editor-subhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
