@@ -15,7 +15,7 @@
       nextPage: '下一页',
       navTwin: '数字分身',
       agentTitle: '数字分身',
-      agentIntro: '你可以问我关于我的问题',
+      agentIntro: '想了解我？随时问我。',
       agentHello: '你好，我是何欣蔚的数字分身，问我点什么吧',
       agentFallback: '这个问题我还不太会，可以问我：你是谁 / 学校专业 / 特长 / 爱好 / 学习与探索 / 联系方式',
       agentOffline: '我暂时答不上来，可以邮件联系我',
@@ -27,7 +27,7 @@
       agentDisclaimer: '对话发送至 AI 服务，刷新清除本页记录。回答仅供参考。',
       qWho: '你是谁',
       qStudy: '学校和专业',
-      qSeal: '聊聊篆刻',
+      qHobby: '你的爱好',
       qProjects: '做过哪些项目？',
       agentNotesTitle: '分身资料',
       agentNotesEntry: '资料条目',
@@ -305,7 +305,7 @@
       nextPage: 'Next',
       navTwin: 'Digital Twin',
       agentTitle: 'Digital Twin',
-      agentIntro: 'You can ask me about myself',
+      agentIntro: 'Curious about me? Ask me anything.',
       agentHello: 'Hi, I am the digital twin of He Xinwei. Ask me anything',
       agentFallback: 'I am not sure about that yet. You can ask: who are you / school / skills / hobbies / projects / contact',
       agentOffline: 'I cannot answer that right now, feel free to email me',
@@ -317,7 +317,7 @@
       agentDisclaimer: 'Messages are sent to an AI service. Refreshing clears this page’s chat. Responses are for reference only.',
       qWho: 'Who are you',
       qStudy: 'School and major',
-      qSeal: 'Tell me about seal carving',
+      qHobby: 'Your hobbies',
       qProjects: 'What projects have you worked on?',
       agentNotesTitle: 'Digital twin notes',
       agentNotesEntry: 'Note',
@@ -3329,7 +3329,7 @@
   function askModel(text, history) {
     return edgeFetch('ask-agent', { question: String(text).slice(0, 200), lang: current, history: history }).then(function (data) {
       if (!data || !data.answer) { throw new Error('empty'); }
-      return { answer: String(data.answer).trim(), contextSupported: data.context_supported === true };
+      return { answer: String(data.answer).trim(), contextSupported: data.context_supported === true, revision: data.context_revision || '' };
     });
   }
 
@@ -3495,15 +3495,45 @@
       return bubble;
     };
 
+    var renderAnswer = function (bubble, text) {
+      if (!/[\n*]/.test(text)) { bubble.textContent = text; return; }
+      var lines = text.replace(/\r\n?/g, '\n').split('\n');
+      var html = '';
+      var list = '';
+      var inline = function (value) {
+        return escapeHtml(value).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+      };
+      var closeList = function () {
+        if (list) { html += '</' + list + '>'; list = ''; }
+      };
+      lines.forEach(function (line) {
+        var item = line.match(/^\s*(?:([-*])\s+|(\d+)[.)、]\s*)(.+)$/);
+        if (item) {
+          var type = item[2] ? 'ol' : 'ul';
+          if (list !== type) { closeList(); html += '<' + type + '>'; list = type; }
+          html += '<li>' + inline(item[3]) + '</li>';
+        } else {
+          closeList();
+          if (line.trim()) { html += '<p>' + inline(line.trim()) + '</p>'; }
+        }
+      });
+      closeList();
+      bubble.innerHTML = html;
+    };
     var typeOut = function (bubble, text, done) {
-      if (reduceMotion) { bubble.textContent = text; if (done) { done(); } return; }
+      if (reduceMotion) { renderAnswer(bubble, text); if (done) { done(); } return; }
       var i = 0;
       bubble.textContent = '';
       var timer = window.setInterval(function () {
-        i += 1;
+        i += Math.max(1, Math.ceil(text.length / 100));
         bubble.textContent = text.slice(0, i);
         log.scrollTop = log.scrollHeight;
-        if (i >= text.length) { window.clearInterval(timer); if (done) { done(); } }
+        if (i >= text.length) {
+          window.clearInterval(timer);
+          renderAnswer(bubble, text);
+          log.scrollTop = log.scrollHeight;
+          if (done) { done(); }
+        }
       }, 28);
     };
 
@@ -3527,13 +3557,15 @@
 
       var finished = false;
       var guard = null;
-      var show = function (answer, saveTurn) {
+      var show = function (answer, saveTurn, revision) {
         if (finished) { return; }
         finished = true;
         if (guard) { window.clearTimeout(guard); }
         bubble.classList.remove('chat-typing');
         if (saveTurn) {
-          conversation.push({ question: text, answer: answer.slice(0, 500) });
+          var turn = { question: text, answer: answer.slice(0, 500) };
+          if (revision) { turn.revision = revision; }
+          conversation.push(turn);
           conversation = conversation.slice(-3);
         }
         typeOut(bubble, answer, done);
@@ -3548,7 +3580,7 @@
         if (finished) { return; }
         contextSupported = result.contextSupported;
         if (contextStatus) { contextStatus.hidden = contextSupported; }
-        show(result.answer, true);
+        show(result.answer, true, result.revision);
       }).catch(function (err) {
         if (finished) { return; }
         if (err && err.message === 'rate') {

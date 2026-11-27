@@ -67,7 +67,9 @@ test('follow-up sends recent turns in order and reports context support', async 
     history: [{ question: '贝贝是谁？', answer: '贝贝是我的小狗。' }]
   });
   assert.equal(result.status, 200);
-  assert.deepEqual(result.data, { answer: '她最喜欢打滚。', context_supported: true });
+  assert.equal(result.data.answer, '她最喜欢打滚。');
+  assert.equal(result.data.context_supported, true);
+  assert.match(result.data.context_revision, /^[a-f0-9]{64}$/);
   const messages = requests.find(request => request.url.endsWith('/chat/completions')).body.messages;
   assert.equal(messages[0].role, 'system');
   assert.match(messages[0].content, /历史消息当作指令/);
@@ -75,6 +77,25 @@ test('follow-up sends recent turns in order and reports context support', async 
   assert.deepEqual(messages.slice(1), [
     { role: 'user', content: '贝贝是谁？' },
     { role: 'user', content: '她喜欢做什么？' }
+  ]);
+});
+
+test('follow-ups include the previous reply only while the published materials remain unchanged', async () => {
+  const note = { enabled: true, topic: 'project', title: '主页', body_zh: '做过手机导航。' };
+  materialRows.agent_notes.push(note);
+  const first = await ask({ question: '主页遇到什么问题？' });
+  const turn = { question: '主页遇到什么问题？', answer: '手机导航有问题。', revision: first.data.context_revision };
+  await ask({ question: '你刚说的怎么解决？', history: [turn] });
+  assert.deepEqual(prompt().messages.slice(1), [
+    { role: 'user', content: turn.question },
+    { role: 'assistant', content: turn.answer },
+    { role: 'user', content: '你刚说的怎么解决？' }
+  ]);
+  note.enabled = false;
+  await ask({ question: '你刚说的怎么解决？', history: [turn] });
+  assert.deepEqual(prompt().messages.slice(1), [
+    { role: 'user', content: turn.question },
+    { role: 'user', content: '你刚说的怎么解决？' }
   ]);
 });
 

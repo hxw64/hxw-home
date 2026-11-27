@@ -628,6 +628,11 @@ html.js-motion .page-4.is-active.is-entered{opacity:1;transform:translateY(0)}
 }
 .chat-me .chat-bubble{background:var(--grad);color:#fff;border-bottom-right-radius:4px}
 .chat-bot .chat-bubble{background:var(--msg-bg);border:1px solid var(--msg-border);color:var(--text);border-bottom-left-radius:4px}
+.chat-bot .chat-bubble p{margin:0 0 10px}
+.chat-bot .chat-bubble ul,.chat-bot .chat-bubble ol{margin:0 0 10px;padding-left:1.4em}
+.chat-bot .chat-bubble li+li{margin-top:6px}
+.chat-bot .chat-bubble > :last-child{margin-bottom:0}
+.chat-bot .chat-bubble:has(p),.chat-bot .chat-bubble:has(ul),.chat-bot .chat-bubble:has(ol){white-space:normal}
 .chat-typing{opacity:.7;letter-spacing:2px}
 .chat-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .chip{

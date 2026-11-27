@@ -37,6 +37,7 @@ function createClient(responses) {
     current: 'zh',
     AGENT_COOLDOWN_MS: 0,
     t: key => strings[key] || key,
+    escapeHtml: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
     showToast() {},
     edgeFetch: async (name, body) => {
       requests.push({ name, body: JSON.parse(JSON.stringify(body)) });
@@ -49,6 +50,7 @@ function createClient(responses) {
   return {
     requests,
     bubbles: () => elements.get('chatLog').children.map(item => item.children[0].textContent),
+    lastBubble: () => elements.get('chatLog').children.at(-1).children[0],
     contextStatusHidden: () => elements.get('agentContextStatus').hidden,
     send: async text => {
       elements.get('chatInput').value = text;
@@ -95,4 +97,27 @@ test('an unavailable AI service uses a clearly labelled local answer', async () 
   await client.send('贝贝是谁？');
   assert.equal(client.requests.length, 1);
   assert.match(client.bubbles().at(-1), /^固定答复：贝贝是我家的小狗/);
+});
+
+test('the client includes the material revision with the next turn', async () => {
+  const revision = 'a'.repeat(64);
+  const client = createClient([
+    { answer: '手机端导航太挤。', context_supported: true, context_revision: revision },
+    { answer: '后来改成了菜单。', context_supported: true, context_revision: revision }
+  ]);
+  await client.send('遇到什么问题？');
+  await client.send('怎么解决的？');
+  assert.deepEqual(client.requests[1].body.history, [
+    { question: '遇到什么问题？', answer: '手机端导航太挤。', revision }
+  ]);
+});
+
+test('structured answers render lists and emphasis without interpreting HTML', async () => {
+  const client = createClient([{
+    answer: '遇到了这些问题：\n\n- **手机导航**：做成菜单\n- 留言板：优化布局\n\n<script>alert(1)</script>',
+    context_supported: true
+  }]);
+  await client.send('有哪些问题？');
+  assert.equal(client.lastBubble().innerHTML,
+    '<p>遇到了这些问题：</p><ul><li><strong>手机导航</strong>：做成菜单</li><li>留言板：优化布局</li></ul><p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
 });
