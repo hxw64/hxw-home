@@ -673,6 +673,30 @@
       project_images: []
     }
   ];
+  var EAR_EEG_PROJECT = {
+    id: 'ear-eeg-music',
+    kicker_zh: '研究设想',
+    kicker_en: 'Research proposal',
+    title_zh: '耳周脑电辅助音乐推荐',
+    title_en: 'Ear-EEG-Assisted Music Recommendation',
+    summary_zh: '这是我大一阶段对脑机接口应用的一项研究设想。我用海报梳理了这个问题，并设计了一套初步的评估方案。',
+    summary_en: 'I developed this proposal in my first year to explore a possible application of brain–computer interfaces. The poster lays out my question and an initial plan for evaluating it.',
+    highlights_zh: [
+      { label: '梳理研究问题', text: '在收听历史、音频特征和使用情境之外，耳周采集的脑电信号能否改善推荐排序？我在海报里整理了已有研究和这个问题的验证思路。' },
+      { label: '设计评估方案', text: '计划使用相同的候选歌曲和排序方法，对比加入耳 EEG 特征前后，排在前五的歌曲与用户评分的匹配程度。目前已完成海报和评估设计，尚未开展实验。' }
+    ],
+    highlights_en: [
+      { label: 'Framing the question', text: 'I reviewed existing work and asked whether EEG recorded around the ear can improve rankings beyond listening history, audio features and context.' },
+      { label: 'Designing the evaluation', text: 'I propose holding the candidate songs and ranking method fixed, then comparing how well the top five recommendations match user ratings with and without ear EEG features. The poster and evaluation design are complete. The experiment has yet to be run.' }
+    ],
+    project_images: [{
+      local_src: 'assets/ear-eeg-music-poster.png',
+      is_cover: true,
+      is_poster: true,
+      alt_zh: '耳 EEG 音乐推荐研究设想海报，包含研究问题、已有证据和评估方案',
+      alt_en: 'Ear EEG and music recommendation poster covering the research question, prior evidence and proposed evaluation'
+    }]
+  };
   var publicProjects = [];
   var adminProjects = [];
   var projectsReady = false;
@@ -1484,8 +1508,9 @@
     if (!image) { return fallback; }
     return image['alt_' + current] || image['alt_' + (current === 'zh' ? 'en' : 'zh')] || fallback;
   }
-  function projectImageUrl(path) {
-    var raw = String(path || '').trim();
+  function projectImageUrl(image) {
+    if (image.local_src) { return image.local_src; }
+    var raw = String(image.storage_path || '').trim();
     if (!raw) { return ''; }
     if (/^https?:\/\//i.test(raw)) { return raw; }
     var safePath = raw.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
@@ -1524,11 +1549,11 @@
     var list = document.getElementById('projectList');
     if (!list) { return Promise.resolve(); }
     return apiFetch('projects?select=*,project_images(*)&is_published=eq.true&order=sort_order.asc').then(function (rows) {
-      publicProjects = Array.isArray(rows) && rows.length ? rows : FALLBACK_PROJECTS.slice();
+      publicProjects = (Array.isArray(rows) && rows.length ? rows : FALLBACK_PROJECTS).concat(EAR_EEG_PROJECT);
       projectsReady = true;
       renderProjects();
     }).catch(function () {
-      publicProjects = FALLBACK_PROJECTS.slice();
+      publicProjects = FALLBACK_PROJECTS.concat(EAR_EEG_PROJECT);
       projectsReady = true;
       renderProjects();
       var retry = document.createElement('button');
@@ -1541,12 +1566,12 @@
   }
   function renderProjectCover(project, index, lazy) {
     var cover = projectCover(project);
-    var src = cover ? projectImageUrl(cover.storage_path) : '';
-    if (!src) {
-      return '<div class="project-cover-art" aria-hidden="true"><span>VIBE</span><strong>' + String(index + 1).padStart(2, '0') + '</strong></div>';
-    }
-    return '<div class="project-cover-art" aria-hidden="true"><span>VIBE</span><strong>' + String(index + 1).padStart(2, '0') + '</strong></div>' +
-      '<img class="js-project-image project-cover-image" src="' + escapeAttr(src) + '" alt="' + escapeAttr(projectImageAlt(cover, project)) + '"' + (lazy ? ' loading="lazy"' : '') + ' />';
+    var src = cover ? projectImageUrl(cover) : '';
+    var poster = !!(cover && cover.is_poster);
+    var placeholder = poster ? '' : '<div class="project-cover-art" aria-hidden="true"><span>VIBE</span><strong>' + String(index + 1).padStart(2, '0') + '</strong></div>';
+    if (!src) { return placeholder; }
+    return placeholder + '<img class="js-project-image project-cover-image' + (poster ? ' project-cover-poster' : '') +
+      '" src="' + escapeAttr(src) + '" alt="' + escapeAttr(projectImageAlt(cover, project)) + '"' + (lazy ? ' loading="lazy"' : '') + ' />';
   }
   function renderProjectEntry(project, index) {
     var projectId = String(project.id || '');
@@ -1640,10 +1665,10 @@
     var galleryHtml = '';
     for (var ii = 0; ii < images.length; ii++) {
       var image = images[ii];
-      var src = projectImageUrl(image.storage_path);
+      var src = projectImageUrl(image);
       if (!src) { continue; }
       var alt = projectImageAlt(image, project);
-      galleryHtml += '<li><button class="project-gallery-item" type="button" data-lightbox-src="' + escapeAttr(src) + '" data-lightbox-alt="' + escapeAttr(alt) + '">' +
+      galleryHtml += '<li><button class="project-gallery-item' + (image.is_poster ? ' project-gallery-poster' : '') + '" type="button" data-lightbox-src="' + escapeAttr(src) + '" data-lightbox-alt="' + escapeAttr(alt) + '">' +
         '<span class="project-cover-art" aria-hidden="true"></span><img class="js-project-image" src="' + escapeAttr(src) + '" alt="' + escapeAttr(alt) + '" loading="lazy" /></button></li>';
     }
     var content = document.getElementById('projectDetailContent');
@@ -1831,7 +1856,7 @@
     for (var i = 0; i < editorImages.length; i++) {
       var image = editorImages[i]; var row = document.createElement('article'); row.className = 'project-image-row'; row.setAttribute('data-image-index', String(i));
       var thumb = document.createElement('div'); thumb.className = 'project-image-thumb project-cover-art';
-      var img = document.createElement('img'); img.className = 'js-project-image'; img.loading = 'lazy'; img.src = projectImageUrl(image.storage_path); img.alt = projectImageAlt(image, editorProject() || {}); thumb.appendChild(img);
+      var img = document.createElement('img'); img.className = 'js-project-image'; img.loading = 'lazy'; img.src = projectImageUrl(image); img.alt = projectImageAlt(image, editorProject() || {}); thumb.appendChild(img);
       var fields = document.createElement('div'); fields.className = 'project-image-fields';
       var altZh = document.createElement('input'); altZh.type = 'text'; altZh.maxLength = 160; altZh.setAttribute('data-image-alt-zh', '1'); altZh.placeholder = t('projectAltZh'); altZh.value = image.alt_zh || '';
       var altEn = document.createElement('input'); altEn.type = 'text'; altEn.maxLength = 160; altEn.setAttribute('data-image-alt-en', '1'); altEn.placeholder = t('projectAltEn'); altEn.value = image.alt_en || '';
@@ -3301,8 +3326,8 @@
       { keys: ['贵州菜', '粽子', '吃', '菜'], a: '啥都爱吃，最喜欢贵州菜；粽子必须是咸的，灰粽！' },
       { keys: ['脑机接口', '研究方向'], a: '我最感兴趣的是非侵入式脑机接口' },
       { keys: ['羽毛球'], a: '我喜欢看羽毛球比赛' },
-      { keys: ['你是谁', '介绍一下', '自我介绍', '名字', '谁'], a: '我是何欣蔚，天津大学智能医学工程专业本科生' },
-      { keys: ['学校', '专业', '天津大学', '学什么', '就读'], a: '我在天津大学读智能医学工程' },
+      { keys: ['你是谁', '介绍一下', '自我介绍', '名字', '谁'], answerKey: 'aboutText1' },
+      { keys: ['学校', '专业', '天津大学', '香港理工', '学什么', '就读'], answerKey: 'aboutText1' },
       { keys: ['特长', '技能', '会什么'], a: '我的特长是二胡和篆刻' },
       { keys: ['爱好', '兴趣', '喜欢什么', '音乐', '小狗', '狗'], a: '我喜欢探索新鲜事物，也喜欢音乐，还特别偏爱小狗' },
       { keys: ['联系', '邮箱', '邮件', '怎么找'], a: '可以发邮件到 xinwei_he@tju.edu.cn' },
@@ -3316,8 +3341,8 @@
       { keys: ['food', 'eat', 'guizhou'], a: 'I love all kinds of food, especially Guizhou cuisine. And zongzi must be savoury' },
       { keys: ['brain', 'bci', 'research'], a: 'My main interest is non-invasive brain-computer interfaces' },
       { keys: ['badminton'], a: 'I enjoy watching badminton matches' },
-      { keys: ['who are you', 'your name', 'introduce', 'who'], a: 'I am He Xinwei, an undergraduate in Intelligent Medical Engineering at Tianjin University' },
-      { keys: ['school', 'major', 'university', 'study'], a: 'I study Intelligent Medical Engineering at Tianjin University' },
+      { keys: ['who are you', 'your name', 'introduce', 'who'], answerKey: 'aboutText1' },
+      { keys: ['school', 'major', 'university', 'study', 'polyu'], answerKey: 'aboutText1' },
       { keys: ['skill', 'specialty'], a: 'My specialties are the erhu and seal carving' },
       { keys: ['hobby', 'interest', 'music', 'dog'], a: 'I like exploring new things and music, and I am especially fond of dogs' },
       { keys: ['contact', 'email', 'reach'], a: 'You can email me at xinwei_he@tju.edu.cn' },
@@ -3332,7 +3357,7 @@
     for (var i = 0; i < list.length; i++) {
       var item = list[i];
       for (var k = 0; k < item.keys.length; k++) {
-        if (q.indexOf(item.keys[k].toLowerCase()) > -1) { return item.a; }
+        if (q.indexOf(item.keys[k].toLowerCase()) > -1) { return item.answerKey ? t(item.answerKey) : item.a; }
       }
     }
     return null;

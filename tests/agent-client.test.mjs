@@ -9,7 +9,7 @@ const end = source.indexOf('  function submitFeedback(', start);
 assert.ok(start >= 0 && end > start, 'Digital twin entry point must exist');
 const agentSource = source.slice(start, end);
 
-function createClient(responses) {
+function createClient(responses, { lang = 'zh', aboutText1 } = {}) {
   const requests = [];
   const elements = new Map();
   function element() {
@@ -27,6 +27,7 @@ function createClient(responses) {
   }
   elements.get('agentContextStatus').hidden = true;
   const strings = {
+    aboutText1,
     agentHello: '你好', agentOffline: '暂时答不上来',
     agentOfflineFallback: '固定答复：', agentNoContext: '暂时记不住上文', agentLimit: '请稍后'
   };
@@ -34,7 +35,7 @@ function createClient(responses) {
     document: { getElementById: id => elements.get(id) || null, createElement: element },
     window: { setTimeout, clearTimeout, setInterval, clearInterval },
     reduceMotion: true,
-    current: 'zh',
+    current: lang,
     AGENT_COOLDOWN_MS: 0,
     t: key => strings[key] || key,
     escapeHtml: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
@@ -97,6 +98,21 @@ test('an unavailable AI service uses a clearly labelled local answer', async () 
   await client.send('贝贝是谁？');
   assert.equal(client.requests.length, 1);
   assert.match(client.bubbles().at(-1), /^固定答复：贝贝是我家的小狗/);
+});
+
+test('offline identity and education answers use the homepage introduction in either language', async () => {
+  const cases = [
+    { lang: 'zh', aboutText1: '主页中文简介', questions: ['你是谁', '你学什么'] },
+    { lang: 'en', aboutText1: 'Homepage introduction in English', questions: ['Who are you?', 'What do you study?'] }
+  ];
+  for (const { lang, aboutText1, questions } of cases) {
+    const client = createClient(questions.map(() => new Error('offline')), { lang, aboutText1 });
+    for (const question of questions) {
+      await client.send(question);
+      assert.equal(client.bubbles().at(-1), '固定答复：' + aboutText1, question);
+      assert.equal(client.requests.at(-1).body.lang, lang);
+    }
+  }
 });
 
 test('the client includes the material revision with the next turn', async () => {
