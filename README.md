@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://homepage.hexw.cc/"><img src="assets/readme-homepage-button.png" width="194" height="28" alt="访问主页 homepage.hexw.cc"></a>
+  <a href="https://homepage.hexw.cc/"><img src="assets/readme-homepage-button.png" width="250" height="42" alt="访问主页 homepage.hexw.cc"></a>
 </p>
 
 ## 逛逛网站
