@@ -681,7 +681,7 @@ html.js-motion .page-4.is-active.is-entered{opacity:1;transform:translateY(0)}
 }
 .agent-ball:hover{transform:translateY(-2px);box-shadow:0 12px 24px rgba(255,107,87,.42)}
 .agent-ball:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
-html[data-page="page4"] .agent-ball{opacity:0;pointer-events:none;transform:scale(.9)}
+html[data-page="digital-twin"] .agent-ball{opacity:0;pointer-events:none;transform:scale(.9)}
 @media (max-width:640px){
   .agent-ball{width:48px;height:48px;right:16px;bottom:16px}
   .chat-form{flex-direction:column}
