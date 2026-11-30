@@ -1495,6 +1495,12 @@ button:focus:not(:focus-visible){outline:none}
 .board-kicker{margin:0;color:var(--coral);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .board-intro{margin:2px 0 0;color:var(--muted);font-size:15px;line-height:1.65;white-space:pre-wrap}
 .board-copy-dialog{max-width:840px}
+.about-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.about-edit-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px}
+.about-edit-columns fieldset{min-width:0;margin:0;padding:0;border:0}
+.about-edit-columns .rich-editor-field{margin:8px 0 14px}
+.about-edit-columns .rich-editor-area{min-height:72px;max-height:160px}
+#aboutProfileBody ul{margin:0 0 12px;padding-inline-start:1.4em}
 .board-copy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px}
 @media (max-width:720px){.board-copy-grid{grid-template-columns:1fr}.board-title-row{align-items:flex-start}}
 

@@ -9,8 +9,9 @@ const end = source.indexOf('  function submitFeedback(', start);
 assert.ok(start >= 0 && end > start, 'Digital twin entry point must exist');
 const agentSource = source.slice(start, end);
 
-function createClient(responses, { lang = 'zh', aboutText1 } = {}) {
+function createClient(responses, { lang = 'zh', aboutText1, refreshedProfiles = [] } = {}) {
   const requests = [];
+  const profileReads = [];
   const elements = new Map();
   function element() {
     return {
@@ -38,6 +39,11 @@ function createClient(responses, { lang = 'zh', aboutText1 } = {}) {
     current: lang,
     AGENT_COOLDOWN_MS: 0,
     t: key => strings[key] || key,
+    loadAboutProfile: async () => {
+      profileReads.push(requests.length);
+      const refreshed = refreshedProfiles.shift();
+      if (refreshed !== undefined && refreshed !== null) { strings.aboutText1 = refreshed; }
+    },
     escapeHtml: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
     showToast() {},
     edgeFetch: async (name, body) => {
@@ -50,6 +56,7 @@ function createClient(responses, { lang = 'zh', aboutText1 } = {}) {
   vm.runInContext(agentSource + '\ninitAgent(null);', context);
   return {
     requests,
+    profileReads,
     bubbles: () => elements.get('chatLog').children.map(item => item.children[0].textContent),
     lastBubble: () => elements.get('chatLog').children.at(-1).children[0],
     contextStatusHidden: () => elements.get('agentContextStatus').hidden,
@@ -106,12 +113,16 @@ test('offline identity and education answers use the homepage introduction in ei
     { lang: 'en', aboutText1: 'Homepage introduction in English', questions: ['Who are you?', 'What do you study?'] }
   ];
   for (const { lang, aboutText1, questions } of cases) {
-    const client = createClient(questions.map(() => new Error('offline')), { lang, aboutText1 });
+    const refreshed = aboutText1 + ' · updated';
+    const client = createClient(questions.map(() => new Error('offline')), {
+      lang, aboutText1, refreshedProfiles: [refreshed, null]
+    });
     for (const question of questions) {
       await client.send(question);
-      assert.equal(client.bubbles().at(-1), '固定答复：' + aboutText1, question);
+      assert.equal(client.bubbles().at(-1), '固定答复：' + refreshed, question);
       assert.equal(client.requests.at(-1).body.lang, lang);
     }
+    assert.deepEqual(client.profileReads, [1, 2]);
   }
 });
 

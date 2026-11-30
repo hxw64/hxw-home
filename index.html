@@ -153,10 +153,15 @@
     <div class="page page-2" id="page2">
 
     <section class="card about" id="about">
-      <h2 data-i18n="aboutTitle">关于我</h2>
-      <p data-i18n="aboutText1">我是何欣蔚，就读于天津大学与香港理工大学联合开设的智能医学工程（脑机接口方向）本科专业。</p>
-      <p data-i18n="aboutText2">我喜欢探索新鲜事物，也喜欢音乐</p>
-      <p data-i18n="aboutText3">我偏爱小狗，偏爱那些毛茸茸、真诚而热烈的灵魂</p>
+      <div class="about-heading">
+        <h2 data-i18n="aboutTitle">关于我</h2>
+        <button id="aboutEditOpen" class="admin-edit-btn" type="button" data-admin-only data-i18n="aboutEditTitle" hidden>编辑简介</button>
+      </div>
+      <div id="aboutProfileBody">
+        <p data-i18n="aboutText1">我是何欣蔚，就读于天津大学与香港理工大学联合开设的智能医学工程（脑机接口方向）本科专业。</p>
+        <p data-i18n="aboutText2">我喜欢探索新鲜事物，也喜欢音乐</p>
+        <p data-i18n="aboutText3">我偏爱小狗，偏爱那些毛茸茸、真诚而热烈的灵魂</p>
+      </div>
     </section>
 
     <section class="card skills" id="skills">
@@ -404,6 +409,19 @@
         </div>
       </form>
     </div>
+  </div>
+  <div id="aboutEditModal" class="feedback-modal" hidden>
+    <div class="feedback-backdrop" data-about-close></div>
+    <form id="aboutEditForm" class="feedback-dialog board-copy-dialog" role="dialog" aria-modal="true" aria-labelledby="aboutEditTitle">
+      <button class="feedback-close" type="button" data-about-close aria-label="关闭" data-i18n-aria="feedbackClose">×</button>
+      <h2 id="aboutEditTitle" data-i18n="aboutEditTitle">编辑简介</h2>
+      <p class="sub-text" data-i18n="aboutEditHint">中英文第一段必填，每段最多 500 字。</p>
+      <div id="aboutEditors" class="about-edit-columns"></div>
+      <div class="feedback-actions">
+        <button class="chip" type="button" data-about-close data-i18n="feedbackCancel">取消</button>
+        <button class="btn btn-primary" type="submit" data-i18n="boardCopySave">保存文案</button>
+      </div>
+    </form>
   </div>
   <div id="boardCopyModal" class="feedback-modal" hidden>
     <div class="feedback-backdrop" data-board-copy-close="1"></div>

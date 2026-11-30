@@ -43,7 +43,7 @@ beforeEach(() => {
   requests = [];
   rateAllowed = true;
   upstreamStatus = 200;
-  materialRows = { projects: [], hobbies: [], agent_notes: [] };
+  materialRows = { projects: [], hobbies: [], agent_notes: [], about_profile: [] };
   unavailable = [];
 });
 after(() => {
@@ -107,6 +107,28 @@ test('older clients without history still work', async () => {
   assert.match(messages[0].content, /conversation only for context/);
   assert.match(messages[0].content, /Avoid emojis, cutesy expressions/);
   assert.deepEqual(messages[1], { role: 'user', content: 'Who are you?' });
+});
+
+test('the published introduction is plain text and invalidates older assistant replies when edited', async () => {
+  const paragraph = (text, bold = false) => ({ type: 'p', runs: [{ text, bold }] });
+  const profile = {
+    zh: [[paragraph('我的研究方向是神经工程。', true)], [], []],
+    en: [[paragraph('I study neural engineering.', true)], [{ type: 'li', runs: [{ text: 'I play the erhu.', italic: true }] }], []]
+  };
+  materialRows.about_profile.push(profile);
+  const first = await ask({ question: 'What do you study?', lang: 'en' });
+  assert.match(prompt().messages[0].content, /"introduction":"I study neural engineering\.\\n\\nI play the erhu\."/);
+  assert.doesNotMatch(prompt().messages[0].content, /"bold"|"italic"|我的研究方向/);
+  assert.match(prompt().messages[0].content, /overrides conflicting facts/);
+  profile.en[0] = [paragraph('I study neurotechnology.')];
+  await ask({
+    question: 'What about now?',
+    history: [{ question: 'What do you study?', answer: 'I study neural engineering.', revision: first.data.context_revision }]
+  });
+  assert.match(prompt().messages[0].content, /I study neurotechnology\./);
+  assert.equal(prompt().messages.some(message => message.role === 'assistant'), false);
+  await ask({ question: '你的方向是什么？', lang: 'zh' });
+  assert.match(prompt().messages[0].content, /我的研究方向是神经工程/);
 });
 
 test('invalid or oversized histories are rejected before any network request', async () => {
