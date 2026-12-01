@@ -237,6 +237,8 @@
       previewLabel: '留言预览',
       previewJustNow: '刚刚',
       previewPlaceholder: '你的留言会显示在这里…',
+      messageExpand: '展开',
+      messageCollapse: '收起',
       boardCopyManage: '编辑留言板文案',
       boardCopyTitle: '编辑留言板文案',
       boardCopyHint: '分别填写中英文标题上方小字、主标题和介绍',
@@ -532,6 +534,8 @@
       previewLabel: 'Preview',
       previewJustNow: 'just now',
       previewPlaceholder: 'Your message will appear here...',
+      messageExpand: 'Show more',
+      messageCollapse: 'Show less',
       boardCopyManage: 'Edit board copy',
       boardCopyTitle: 'Edit message board copy',
       boardCopyHint: 'Edit the kicker, title, and intro for both languages',
@@ -952,6 +956,7 @@
         var row = map[buttons[k].getAttribute('data-message-id')];
         if (row) { setLikeState(buttons[k], !!row.liked, row.like_count); }
       }
+      layoutBoard();
       return true;
     }).catch(function () {
       if (revision === likeMutationRevision) { deviceLikeReady = false; }
@@ -973,6 +978,7 @@
       }).then(function (data) {
         if (!data || data.identity_mode !== 'device') { deviceLikeReady = false; throw new Error('unavailable'); }
         setLikeState(button, !!data.liked, data.like_count);
+        layoutBoard();
       });
     }).catch(function (err) {
       var message = err && String(err.message);
@@ -1252,26 +1258,55 @@
     if (ul.offsetHeight === 0) { return; }
 
     var isWide = !!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
-    var isDesk = !!(window.matchMedia && window.matchMedia('(min-width: 640px)').matches);
-    var cols = isWide ? 5 : (isDesk ? 3 : 2);
+    var isMedium = !!(window.matchMedia && window.matchMedia('(min-width: 480px)').matches);
+    var cols = isWide ? 5 : (isMedium ? 3 : 2);
     var gap = parseFloat(getComputedStyle(ul).columnGap) || 0;
     var listWidth = ul.getBoundingClientRect().width;
     var unit = Math.max(1, (listWidth - gap * (cols - 1)) / cols);
     document.documentElement.style.setProperty('--board-row-unit', unit + 'px');
     document.documentElement.style.setProperty('--board-row-gap', gap + 'px');
 
-    for (var i = 0; i < items.length; i++) {
-      items[i].classList.add('is-measuring');
-    }
-    var spans = [];
-    for (var j = 0; j < items.length; j++) {
-      spans.push(Math.max(1, Math.ceil((items[j].offsetHeight + gap) / (unit + gap))));
-    }
-    for (var k = 0; k < items.length; k++) {
-      items[k].classList.remove('is-measuring');
-      items[k].style.gridRowEnd = 'span ' + spans[k];
-    }
+    for (var i = 0; i < items.length; i++) { layoutMessageCard(items[i], unit, gap); }
     layoutMessagePreview();
+  }
+  function layoutMessageCard(card, unit, gap) {
+    var body = card.querySelector('.msg-body');
+    var head = card.querySelector('.msg-head');
+    var sticker = card.querySelector('.message-like');
+    var toggle = card.querySelector('.msg-expand');
+    if (!body || !head || !sticker || !toggle) { return; }
+    var style = getComputedStyle(card);
+    var padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    var headStyle = getComputedStyle(head);
+    var bodyStyle = getComputedStyle(body);
+    var overhead = padding + head.offsetHeight + parseFloat(headStyle.marginBottom) +
+      parseFloat(bodyStyle.marginTop) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    var stickerWidth = Math.ceil(sticker.getBoundingClientRect().width + 12);
+    var stickerHeight = Math.ceil(sticker.getBoundingClientRect().height + 8);
+    card.style.setProperty('--message-sticker-width', stickerWidth + 'px');
+    card.style.setProperty('--message-sticker-height', stickerHeight + 'px');
+    function sizeFor(rows, reserveToggle) {
+      var height = rows * unit + (rows - 1) * gap;
+      var space = Math.max(0, height - overhead);
+      var toggleSpace = reserveToggle ? 22 : 0;
+      var bodySpace = Math.max(0, space - toggleSpace);
+      body.style.maxHeight = bodySpace + 'px';
+      body.style.setProperty('--message-shape-height', bodySpace + 'px');
+      body.style.setProperty('--message-sticker-height', Math.min(bodySpace, Math.max(0, stickerHeight - toggleSpace)) + 'px');
+      return body.scrollHeight > body.clientHeight + 1;
+    }
+    var overflow = sizeFor(1, false);
+    var expanded = card.dataset.expanded === 'true';
+    toggle.hidden = !overflow && !expanded;
+    toggle.textContent = t(expanded ? 'messageCollapse' : 'messageExpand');
+    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    var rows = 1;
+    if (expanded) {
+      while (rows < 20 && sizeFor(rows, true)) { rows++; }
+    }
+    sizeFor(rows, !toggle.hidden);
+    card.style.gridRowEnd = 'span ' + rows;
+    if (card.id === 'messagePreview') { card.style.height = (rows * unit + (rows - 1) * gap) + 'px'; }
   }
   function layoutMessagePreview() {
     var preview = document.getElementById('messagePreview');
@@ -1279,10 +1314,7 @@
     var unit = preview.getBoundingClientRect().width;
     var list = document.getElementById('msgList');
     var gap = list ? (parseFloat(getComputedStyle(list).columnGap) || 0) : 0;
-    preview.classList.add('is-measuring');
-    var rows = Math.max(1, Math.ceil((preview.offsetHeight + gap) / (unit + gap)));
-    preview.classList.remove('is-measuring');
-    preview.style.height = (rows * unit + (rows - 1) * gap) + 'px';
+    layoutMessageCard(preview, unit, gap);
   }
   function initBoardLayout() {
     var timer = null;
@@ -1431,6 +1463,16 @@
         li.appendChild(timeDetail);
         li.appendChild(likeButton);
         li.appendChild(body);
+        var expand = document.createElement('button');
+        expand.type = 'button';
+        expand.className = 'msg-expand';
+        expand.hidden = true;
+        expand.addEventListener('click', function () {
+          var card = this.closest('.msg-item');
+          card.dataset.expanded = card.dataset.expanded === 'true' ? 'false' : 'true';
+          layoutBoard();
+        });
+        li.appendChild(expand);
         ul.appendChild(li);
         likeButtons.push(likeButton);
       }
@@ -2953,6 +2995,7 @@
     }
     applyBoardCopy();
     renderAboutProfile();
+    layoutMessagePreview();
     renderBoard();
     if (projectsReady) { renderProjects(); }
     if (detailProject) { renderProjectDetail(detailProject); }
@@ -3018,6 +3061,13 @@
       }
       layoutMessagePreview();
     };
+    var previewExpand = document.getElementById('previewExpand');
+    if (previewExpand) {
+      previewExpand.addEventListener('click', function () {
+        preview.dataset.expanded = preview.dataset.expanded === 'true' ? 'false' : 'true';
+        layoutMessagePreview();
+      });
+    }
     msgPreviewHook = updatePreview;
 
     if (themeRow) {
@@ -4004,6 +4054,27 @@
       });
     }
   }
+  function cursorNeedsWhite(background) {
+    function luminance(color) {
+      var channels = color.map(function (channel) {
+        var value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    }
+    function contrast(foreground, opacity) {
+      var blended = foreground.map(function (channel, index) {
+        return channel * opacity + background[index] * (1 - opacity);
+      });
+      var foregroundLight = luminance(blended);
+      var backgroundLight = luminance(background);
+      return (Math.max(foregroundLight, backgroundLight) + 0.05) /
+        (Math.min(foregroundLight, backgroundLight) + 0.05);
+    }
+    var orangeContrast = contrast([255, 107, 87], 0.7);
+    return orangeContrast < 3 && contrast([255, 255, 255], 0.9) > orangeContrast;
+  }
+
   function initCursor() {
     var finePointer = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
     if (!finePointer) { return; }
@@ -4050,8 +4121,7 @@
       red += 255 * remaining;
       green += 255 * remaining;
       blue += 255 * remaining;
-      var brightness = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
-      document.documentElement.classList.toggle('cursor-on-dark', brightness < 0.55);
+      document.documentElement.classList.toggle('cursor-on-dark', cursorNeedsWhite([red, green, blue]));
     };
 
     var draw = function () {
