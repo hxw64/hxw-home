@@ -230,7 +230,15 @@ function answerFromMaterials(entries: Material[], question: string, previousQues
   }
   const tech = /技术|工具|用了什么|tools?|technolog|stack/i.test(question);
   const techLines = tech ? lines.filter(line => /HTML|CSS|JavaScript|\bJS\b|Supabase|Codex|ChatGPT|技术|framework/i.test(line)) : [];
-  return (techLines.length ? techLines : lines).slice(0, 3).join('\n').slice(0, 300).trim();
+  const selected = techLines.length ? techLines : lines;
+  const sentences = selected.slice(0, 3).join('\n').match(/[^。！？.!?\n]+[。！？.!?]+|[^。！？.!?\n]+$/gm) || [];
+  let answer = '';
+  for (const sentence of sentences) {
+    const next = answer ? answer + '\n' + sentence.trim() : sentence.trim();
+    if (next.length > 300) { break; }
+    answer = next;
+  }
+  return answer;
 }
 
 function clientIp(req: Request) {

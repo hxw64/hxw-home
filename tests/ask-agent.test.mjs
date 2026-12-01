@@ -251,9 +251,22 @@ test('ear-EEG poster aliases use enabled project material when the model is unav
     assert.equal(result.status, 200, question);
     assert.equal(result.data.fallback, true, question);
     assert.match(result.data.answer, /研究设想|proposal/i, question);
+    assert.match(result.data.answer, /[。.!?]$/, question);
   }
   note.enabled = false;
   assert.equal((await ask({ question: '给我介绍一下你的耳周脑电海报' })).status, 502);
+});
+
+test('fallback keeps complete sentences within the response limit', async () => {
+  upstreamStatus = 503;
+  materialRows.agent_notes.push({
+    topic: 'project', title: '耳周脑电辅助音乐推荐', enabled: true,
+    body_zh: '这是研究设想，尚未开展实验。' + '这是一段较长的说明。'.repeat(40)
+  });
+  const result = await ask({ question: '介绍耳周脑电海报' });
+  assert.ok(result.data.answer.length <= 300);
+  assert.match(result.data.answer, /。$/);
+  assert.match(result.data.answer, /尚未开展实验/);
 });
 
 test('Vibe Coding questions can use enabled notes without the full project title', async () => {
