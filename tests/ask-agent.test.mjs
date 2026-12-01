@@ -238,6 +238,24 @@ test('an unavailable model can return current materials and never repeats a disa
   assert.equal(disabled.data.answer, undefined);
 });
 
+test('ear-EEG poster aliases use enabled project material when the model is unavailable', async () => {
+  upstreamStatus = 503;
+  const note = {
+    topic: 'project', title: '耳周脑电辅助音乐推荐', enabled: true,
+    body_zh: '耳周脑电音乐海报是一项研究设想，尚未开展实验。',
+    body_en: 'The ear-EEG music poster is a proposal; the experiment has not been conducted.'
+  };
+  materialRows.agent_notes.push(note);
+  for (const question of ['给我介绍一下你的耳周脑电海报', '耳 EEG 音乐推荐项目做过实验吗？', 'Tell me about the ear-EEG poster']) {
+    const result = await ask({ question });
+    assert.equal(result.status, 200, question);
+    assert.equal(result.data.fallback, true, question);
+    assert.match(result.data.answer, /研究设想|proposal/i, question);
+  }
+  note.enabled = false;
+  assert.equal((await ask({ question: '给我介绍一下你的耳周脑电海报' })).status, 502);
+});
+
 test('Vibe Coding questions can use enabled notes without the full project title', async () => {
   upstreamStatus = 503;
   materialRows.projects.push({

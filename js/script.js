@@ -3645,6 +3645,7 @@
 
   function localAnswerEntry(text) {
     var q = String(text || '').toLowerCase();
+    if (/项目|作品|海报|耳(?:周|内|部)(?:脑电|脑波|\s*eeg)|(?:脑电|脑波).{0,12}(?:音乐|推荐)|\b(?:project|poster|ear[\s-]*eeg)\b/i.test(q)) { return null; }
     var list = agentQA[current] || agentQA.zh;
     for (var i = 0; i < list.length; i++) {
       var item = list[i];

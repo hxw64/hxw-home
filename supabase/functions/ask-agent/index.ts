@@ -103,6 +103,8 @@ function materialScore(material: Material, question: string) {
     .some(title => title.length > 1 && query.includes(title));
   if (mentioned) { return 3; }
   if (material.topic === 'project') {
+    const earEeg = /耳(?:周|内|部)?\s*(?:脑电|脑波|eeg)|\bear[\s-]*eeg\b/i;
+    if (earEeg.test(question) && earEeg.test(material.title + ' ' + material.details)) { return 2; }
     const matchesTag = material.tags?.some(tag => {
       const keyword = compact(tag);
       const minLength = /[\u3400-\u9fff]/u.test(keyword) ? 3 : 4;
