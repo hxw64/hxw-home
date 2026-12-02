@@ -107,6 +107,17 @@ test('an unavailable AI service uses a clearly labelled local answer', async () 
   assert.match(client.bubbles().at(-1), /^固定答复：贝贝是我家的小狗/);
 });
 
+test('a server fallback is labelled and the notice is not added to conversation history', async () => {
+  const client = createClient([
+    { answer: '我参与了主页项目。', fallback: true, context_supported: true },
+    { answer: '我负责页面开发。', context_supported: true }
+  ]);
+  await client.send('你做过什么项目？');
+  assert.equal(client.bubbles().at(-1), '固定答复：我参与了主页项目。');
+  await client.send('你负责什么？');
+  assert.equal(client.requests[1].body.history[0].answer, '我参与了主页项目。');
+});
+
 test('offline project questions do not trigger unrelated local answers', async () => {
   const client = createClient([new Error('offline'), new Error('offline'), new Error('offline')]);
   for (const question of ['给我介绍一下你的耳周脑电海报', '你的耳周脑电音乐推荐项目做过实验吗？', '介绍一下你的项目']) {

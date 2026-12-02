@@ -3748,7 +3748,7 @@
   function askModel(text, history) {
     return edgeFetch('ask-agent', { question: String(text).slice(0, 200), lang: current, history: history }).then(function (data) {
       if (!data || !data.answer) { throw new Error('empty'); }
-      return { answer: String(data.answer).trim(), contextSupported: data.context_supported === true, revision: data.context_revision || '' };
+      return { answer: String(data.answer).trim(), contextSupported: data.context_supported === true, revision: data.context_revision || '', fallback: data.fallback === true };
     });
   }
 
@@ -3964,13 +3964,13 @@
 
       var finished = false;
       var guard = null;
-      var show = function (answer, saveTurn, revision) {
+      var show = function (answer, saveTurn, revision, historyAnswer) {
         if (finished) { return; }
         finished = true;
         if (guard) { window.clearTimeout(guard); }
         bubble.classList.remove('chat-typing');
         if (saveTurn) {
-          var turn = { question: text, answer: answer.slice(0, 500) };
+          var turn = { question: text, answer: (historyAnswer || answer).slice(0, 500) };
           if (revision) { turn.revision = revision; }
           conversation.push(turn);
           conversation = conversation.slice(-3);
@@ -3992,7 +3992,7 @@
         if (finished || fallingBack) { return; }
         contextSupported = result.contextSupported;
         if (contextStatus) { contextStatus.hidden = contextSupported; }
-        show(result.answer, true, result.revision);
+        show(result.fallback ? t('agentOfflineFallback') + result.answer : result.answer, true, result.revision, result.answer);
       }).catch(function (err) {
         if (finished || fallingBack) { return; }
         if (err && err.message === 'rate') {
