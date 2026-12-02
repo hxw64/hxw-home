@@ -397,6 +397,7 @@ Deno.serve(async (req: Request) => {
         ...previousMessages,
         { role: 'user', content: question }
       ],
+      thinking: { type: 'disabled' },
       max_tokens: 600,
       temperature: 0.6
     })

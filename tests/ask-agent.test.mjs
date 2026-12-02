@@ -102,10 +102,11 @@ test('follow-ups include the previous reply only while the published materials r
   ]);
 });
 
-test('older clients without history still work', async () => {
+test('older clients without history still work and model requests disable deep thinking', async () => {
   const result = await ask({ question: 'Who are you?', lang: 'en' });
   assert.equal(result.status, 200);
-  const messages = requests.find(request => request.url.endsWith('/chat/completions')).body.messages;
+  const { messages, thinking } = requests.find(request => request.url.endsWith('/chat/completions')).body;
+  assert.deepEqual(thinking, { type: 'disabled' });
   assert.equal(messages.length, 2);
   assert.match(messages[0].content, /conversation only for context/);
   assert.match(messages[0].content, /Avoid emojis, cutesy expressions/);
