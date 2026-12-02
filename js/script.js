@@ -18,6 +18,7 @@
       agentIntro: '想了解我？随时问我。',
       agentHello: '你好，我是何欣蔚的数字分身，问我点什么吧',
       agentFallback: '这个问题我还不太会，可以问我：你是谁 / 学校专业 / 特长 / 爱好 / 学习与探索 / 联系方式',
+      agentThinking: '正在思考，请稍候…',
       agentOffline: '我暂时答不上来，可以邮件联系我',
       agentOfflineFallback: '我现在暂时无法自由对话，先分享一条已知信息：',
       agentNoContext: '暂不支持连续追问',
@@ -324,6 +325,7 @@
       agentIntro: 'Curious about me? Ask me anything.',
       agentHello: 'Hi, I am the digital twin of He Xinwei. Ask me anything',
       agentFallback: 'I am not sure about that yet. You can ask: who are you / school / skills / hobbies / projects / contact',
+      agentThinking: 'Thinking, please wait…',
       agentOffline: 'I cannot answer that right now, feel free to email me',
       agentOfflineFallback: 'I cannot chat freely right now, but here is something I know: ',
       agentNoContext: 'Conversation memory unavailable',
@@ -3959,7 +3961,7 @@
     };
 
     var respond = function (text, done) {
-      var bubble = addBubble('···', 'bot');
+      var bubble = addBubble(t('agentThinking'), 'bot');
       bubble.classList.add('chat-typing');
 
       var finished = false;
@@ -3986,7 +3988,7 @@
         var answer = entry ? (entry.answerKey ? t(entry.answerKey) : entry.a) : '';
         show(answer ? t('agentOfflineFallback') + answer : t('agentOffline'), !!answer);
       };
-      guard = window.setTimeout(showOffline, 30000);
+      guard = window.setTimeout(showOffline, 40000);
 
       askModel(text, contextSupported ? conversation : []).then(function (result) {
         if (finished || fallingBack) { return; }

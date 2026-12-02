@@ -633,7 +633,7 @@ html.js-motion .page-4.is-active.is-entered{opacity:1;transform:translateY(0)}
 .chat-bot .chat-bubble li+li{margin-top:6px}
 .chat-bot .chat-bubble > :last-child{margin-bottom:0}
 .chat-bot .chat-bubble:has(p),.chat-bot .chat-bubble:has(ul),.chat-bot .chat-bubble:has(ol){white-space:normal}
-.chat-typing{opacity:.7;letter-spacing:2px}
+.chat-bot .chat-bubble.chat-typing{background:transparent;border:0;color:var(--muted);font-size:.85rem;opacity:.75;padding:4px 0;letter-spacing:normal}
 .chat-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .chip{
   padding:6px 14px;

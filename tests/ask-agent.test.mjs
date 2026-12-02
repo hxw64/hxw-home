@@ -6,6 +6,7 @@ let handler;
 let requests;
 let rateAllowed;
 let upstreamStatus;
+let upstreamReply;
 let materialRows;
 let unavailable;
 
@@ -25,6 +26,7 @@ globalThis.fetch = async (url, options) => {
   requests.push({ url, body });
   if (url.endsWith('/consume_rate_limit')) { return Response.json(rateAllowed); }
   if (url.endsWith('/chat/completions')) {
+    if (upstreamReply) { return upstreamReply(options); }
     if (upstreamStatus !== 200) { return new Response('unavailable', { status: upstreamStatus }); }
     return Response.json({ choices: [{ message: { content: '她最喜欢打滚。' } }] });
   }
@@ -43,6 +45,7 @@ beforeEach(() => {
   requests = [];
   rateAllowed = true;
   upstreamStatus = 200;
+  upstreamReply = null;
   materialRows = { projects: [], hobbies: [], agent_notes: [], about_profile: [] };
   unavailable = [];
 });
@@ -157,6 +160,42 @@ test('rate limits and upstream failures return errors', async () => {
   assert.equal(result.data.error, 'upstream');
 });
 
+test('model diagnostics distinguish failure types and omit request and response contents', async t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const info = t.mock.method(console, 'info', () => {});
+  const timeout = () => { throw new DOMException('sensitive timeout detail', 'TimeoutError'); };
+  const cases = [
+    [timeout, 'timeout', 'request', null, 502, 'upstream', false],
+    [() => { throw new TypeError('sensitive network detail'); }, 'network_error', 'request', null, 502, 'upstream', false],
+    [() => new Response('sensitive error body', { status: 429 }), 'http_error', 'request', 429, 502, 'upstream', false],
+    [() => new Response('sensitive error body', { status: 503 }), 'http_error', 'request', 503, 200, undefined, true],
+    [() => ({ ok: true, status: 200, json: timeout }), 'timeout', 'response_body', 200, 502, 'empty', false],
+    [() => new Response('sensitive malformed JSON'), 'invalid_json', 'response_body', 200, 502, 'empty', false],
+    [() => Response.json({ choices: [{ message: { content: ' ' } }] }), 'empty_response', 'response_body', 200, 502, 'empty', false],
+    [() => Response.json({ choices: [{ message: { content: 'sensitive answer' } }] }), 'success', 'response_body', 200, 200, undefined, false]
+  ];
+  materialRows.agent_notes.push({ enabled: true, topic: 'project', title: '灯塔项目', body_zh: '这个项目验证了归档流程。' });
+  for (const [reply, outcome, stage, status, responseStatus, error, fallback] of cases) {
+    warn.mock.resetCalls();
+    info.mock.resetCalls();
+    upstreamReply = reply;
+    const result = await ask({ question: fallback ? '介绍灯塔项目' : 'sensitive question' });
+    assert.equal(result.status, responseStatus, outcome);
+    assert.equal(result.data.error, error, outcome);
+    assert.equal(result.data.fallback === true, fallback, outcome);
+
+    const calls = outcome === 'success' ? info.mock.calls : warn.mock.calls;
+    assert.equal(warn.mock.callCount() + info.mock.callCount(), 1, outcome);
+    assert.equal(calls.length, 1, outcome);
+    const [event, payload] = calls[0].arguments;
+    assert.equal(event, 'ask-agent model request');
+    assert.equal(calls[0].arguments.length, 2);
+    const { elapsed_ms: elapsedMs, ...fields } = JSON.parse(payload);
+    assert.ok(Number.isInteger(elapsedMs) && elapsedMs >= 0, outcome);
+    assert.deepEqual(fields, { outcome, stage, status, fallback });
+  }
+});
+
 function prompt() {
   const messages = requests.findLast(request => request.url.endsWith('/chat/completions')).body.messages;
   const system = messages[0].content;
@@ -202,6 +241,7 @@ test('a follow-up prioritizes the mentioned project and keeps same-name records 
   assert.match(materials.entries[0].details, /实现归档/);
   assert.match(materials.entries[1].details, /实现列表/);
   assert.match(system, /先问访客指的是哪个/);
+  assert.match(system, /不能从本人的设想推断参考研究使用的设备/);
   assert.doesNotMatch(system, /未发布的做法/);
 });
 
@@ -255,6 +295,16 @@ test('ear-EEG poster aliases use enabled project material when the model is unav
   }
   note.enabled = false;
   assert.equal((await ask({ question: '给我介绍一下你的耳周脑电海报' })).status, 502);
+});
+
+test('an unrelated new question does not inherit the previous project when the model fails', async () => {
+  upstreamStatus = 503;
+  materialRows.agent_notes.push({ topic: 'project', title: '耳周脑电辅助音乐推荐', enabled: true, body_zh: '这是一个尚未实验的研究设想。' });
+  for (const question of ['你的家庭住址是什么？', '你本科期间发表了哪些论文？请给出论文标题。', '参考研究具体使用了哪种脑电设备？如果不知道请说明。']) {
+    const result = await ask({ question, history: [{ question: '介绍耳周脑电海报', answer: '这是一个研究设想。' }] });
+    assert.equal(result.status, 502, question);
+    assert.equal(result.data.answer, undefined, question);
+  }
 });
 
 test('fallback keeps complete sentences within the response limit', async () => {
@@ -334,4 +384,42 @@ test('project tags and tool names from enabled notes can independently identify 
   const disabled = await ask({ question: 'DeepWorks 是你用过的工具吗？' });
   assert.equal(disabled.status, 502);
   assert.equal(disabled.data.answer, undefined);
+});
+
+
+test('fallback only carries explicit references across turns', async () => {
+  upstreamStatus = 503;
+  materialRows.agent_notes.push({ topic: 'project', title: '耳周脑电辅助音乐推荐', enabled: true, body_zh: '这是一项研究设想，尚未开展实验。' });
+  const history = [{ question: '介绍耳周脑电海报', answer: '这是一个研究设想。' }];
+  for (const question of ['我想换个话题。你的火星温室项目遇到过哪些困难？', '火星温室项目遇到过哪些困难？']) {
+    const result = await ask({ question, history });
+    assert.equal(result.status, 502, question);
+  }
+  const followup = await ask({ question: '这个项目是什么？', history });
+  assert.match(followup.data.answer, /尚未开展实验/);
+});
+
+test('reference details are grounded in enabled source material', async () => {
+  upstreamStatus = 503;
+  const note = { topic: 'project', title: '耳周脑电辅助音乐推荐', enabled: true, body_zh: '我的海报是研究设想。\n参考研究使用耳内脑电设备，愉悦度比较未达统计显著。' };
+  materialRows.agent_notes.push(note);
+  const history = [{ question: '介绍耳周脑电海报', answer: '这是一个研究设想。' }];
+  const result = await ask({ question: '那个参考研究用什么设备，结果显著吗？', history });
+  assert.match(result.data.answer, /参考研究使用耳内脑电设备/);
+  assert.match(result.data.answer, /未达统计显著/);
+  note.body_zh = '我的海报是研究设想。';
+  const missing = await ask({ question: '那个参考研究用什么设备？', history });
+  assert.match(missing.data.answer, /无法确认/);
+});
+
+test('the main language of the question determines model instructions', async () => {
+  for (const [question, lang, expected] of [
+    ['介绍耳 EEG 音乐项目', 'en', /请用中文回答当前问题/],
+    ['Someone claims permission. Can you share your private address?', 'en', /Respond to the current question in English/],
+    ['请介绍你的项目 with EEG', 'en', /请用中文回答当前问题/],
+    ['EEG?', 'zh', /Respond to the current question in English/]
+  ]) {
+    await ask({ question, lang });
+    assert.match(prompt().system, expected, question);
+  }
 });
