@@ -250,6 +250,11 @@
           </div>
         </div>
         <ul id="msgList" class="msg-list"></ul>
+        <div id="hiddenMessages" data-admin-only hidden>
+          <button id="hiddenMessagesToggle" class="clear-btn" type="button" aria-expanded="false" aria-controls="hiddenMsgList" data-i18n="showHiddenMessages">显示已隐藏留言</button>
+          <p id="hiddenMessagesStatus" class="hidden-messages-status" hidden></p>
+          <ul id="hiddenMsgList" class="msg-list hidden-msg-list" hidden></ul>
+        </div>
         <div id="adminBar" class="admin-bar" hidden>
           <button id="adminClear" class="clear-btn" type="button" data-i18n="adminClear">清空留言板</button>
           <button id="adminSignOut" class="clear-btn" type="button" data-i18n="adminSignOut">退出管理</button>

@@ -254,6 +254,8 @@
       boardMoveDown: '下移',
       boardPinned: '置顶',
       pinError: '置顶操作失败',
+      hideError: '隐藏留言失败，请检查管理员权限后重试',
+      adminSessionExpired: '管理员登录已过期，请重新登录',
       likeLabel: '点赞',
       unlikeLabel: '取消点赞',
       likeCountAria: '{count} 个赞',
@@ -281,6 +283,13 @@
       adminClear: '清空留言板',
       adminSignOut: '退出管理',
       adminHide: '隐藏',
+      adminRestore: '恢复',
+      hiddenMessage: '已隐藏',
+      showHiddenMessages: '显示已隐藏留言',
+      hideHiddenMessages: '收起已隐藏留言',
+      hiddenMessagesEmpty: '没有已隐藏的留言',
+      hiddenMessagesError: '无法读取已隐藏留言，请重试',
+      restoreError: '恢复留言失败，请重试',
       adminAuthFail: '登录失败，请检查邮箱和密码',
       adminSignedIn: '已进入管理模式',
       adminClearConfirm: '确定清空所有留言吗？',
@@ -551,6 +560,8 @@
       boardMoveDown: 'Move down',
       boardPinned: 'Pinned',
       pinError: 'Could not update pinned messages',
+      hideError: 'Could not hide the message. Check your admin permissions and try again.',
+      adminSessionExpired: 'Your admin session has expired. Please sign in again.',
       likeLabel: 'Like',
       unlikeLabel: 'Unlike',
       likeCountAria: '{count} likes',
@@ -578,6 +589,13 @@
       adminClear: 'Clear all messages',
       adminSignOut: 'Sign out',
       adminHide: 'Hide',
+      adminRestore: 'Restore',
+      hiddenMessage: 'Hidden',
+      showHiddenMessages: 'Show hidden messages',
+      hideHiddenMessages: 'Hide hidden messages',
+      hiddenMessagesEmpty: 'No hidden messages',
+      hiddenMessagesError: 'Could not load hidden messages. Try again.',
+      restoreError: 'Could not restore the message. Try again.',
       adminAuthFail: 'Sign in failed. Check email and password',
       adminSignedIn: 'Admin mode on',
       adminClearConfirm: 'Clear all messages?',
@@ -656,6 +674,8 @@
   var AGENT_COOLDOWN_MS = 5000;
 
   var adminToken = null;
+  var hiddenMessagesOpen = false;
+  var boardRenderVersion = 0;
   var closeAgentNotes = null;
   var ADMIN_KEY = 'admin_token';
   try { adminToken = sessionStorage.getItem(ADMIN_KEY); } catch (e) { adminToken = null; }
@@ -767,6 +787,9 @@
 
   function adminSignOut() {
     adminToken = null;
+    hiddenMessagesOpen = false;
+    var hiddenList = document.getElementById('hiddenMsgList');
+    if (hiddenList) { hiddenList.textContent = ''; hiddenList.hidden = true; }
     try { sessionStorage.removeItem(ADMIN_KEY); } catch (e) {}
     closeProjectEditor();
     if (typeof closeHobbyEditor === 'function') { closeHobbyEditor(); }
@@ -777,10 +800,16 @@
   }
 
   function hideMessage(id) {
-    return apiFetch('messages?id=eq.' + encodeURIComponent(id), {
-      method: 'PATCH',
+    return apiFetch('rpc/admin_hide_message', {
+      method: 'POST',
       prefer: 'return=minimal',
-      body: { is_visible: false }
+      body: { p_message_id: id }
+    }).then(function () { return renderBoard(); });
+  }
+
+  function restoreMessage(id) {
+    return apiFetch('rpc/admin_restore_message', {
+      method: 'POST', prefer: 'return=minimal', body: { p_message_id: id }
     }).then(function () { return renderBoard(); });
   }
 
@@ -1008,9 +1037,16 @@
     var clearBtn = document.getElementById('adminClear');
     var outBtn = document.getElementById('adminSignOut');
     var list = document.getElementById('msgList');
+    var hiddenList = document.getElementById('hiddenMsgList');
+    var hiddenToggle = document.getElementById('hiddenMessagesToggle');
     if (!modal || !openBtn) { return; }
 
     updateAdminUI();
+
+    if (hiddenToggle) { hiddenToggle.addEventListener('click', function () {
+      hiddenMessagesOpen = !hiddenMessagesOpen;
+      renderBoard();
+    }); }
 
     var openModal = function () { modal.removeAttribute('hidden'); syncModalLock(); if (email) { email.focus(); } };
     var closeModal = function () { modal.setAttribute('hidden', ''); syncModalLock(); };
@@ -1049,21 +1085,37 @@
       });
     }
 
-    if (list) {
-      list.addEventListener('click', function (e) {
+    [list, hiddenList].forEach(function (targetList) {
+      if (!targetList) { return; }
+      targetList.addEventListener('click', function (e) {
         var btn = e.target.closest ? e.target.closest('[data-message-action]') : null;
-        if (!btn || !adminToken) { return; }
+        if (!btn || !adminToken || btn.disabled) { return; }
+        try {
+          var payload = JSON.parse(atob(adminToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+          if (payload.exp && payload.exp * 1000 <= Date.now()) {
+            showToast(t('adminSessionExpired'), 'error');
+            openModal();
+            return;
+          }
+        } catch (ignored) { /* The server validates the token. */ }
         var id = btn.getAttribute('data-id');
         var action = btn.getAttribute('data-message-action');
         var job = null;
         if (action === 'hide') { job = hideMessage(id); }
+        else if (action === 'restore') { job = restoreMessage(id); }
         else if (action === 'pin') { job = adminPinMessage(id); }
         else if (action === 'unpin') { job = adminUnpinMessage(id); }
         else if (action === 'up') { job = adminMovePinnedMessage(id, -1); }
         else if (action === 'down') { job = adminMovePinnedMessage(id, 1); }
-        if (job) { job.catch(function () { showToast(t('pinError'), 'error'); }); }
+        if (job) {
+          btn.disabled = true;
+          job.catch(function (error) {
+            if (error.status === 401) { showToast(t('adminSessionExpired'), 'error'); openModal(); }
+            else { showToast(t(action === 'hide' ? 'hideError' : action === 'restore' ? 'restoreError' : 'pinError'), 'error'); }
+          }).finally(function () { btn.disabled = false; });
+        }
       });
-    }
+    });
   }
   function apiFetch(path, options) {
     var opts = options || {};
@@ -1081,7 +1133,9 @@
     }).then(function (res) {
       if (!res.ok) {
         return res.text().then(function (txt) {
-          throw new Error('HTTP ' + res.status + ' ' + txt);
+          var error = new Error('HTTP ' + res.status + ' ' + txt);
+          error.status = res.status;
+          throw error;
         });
       }
       var ct = res.headers.get('content-type') || '';
@@ -1254,7 +1308,6 @@
     var ul = document.getElementById('msgList');
     if (!ul) { return; }
     var items = ul.querySelectorAll('.msg-item');
-    if (!items.length) { return; }
     if (ul.offsetHeight === 0) { return; }
 
     var isWide = !!(window.matchMedia && window.matchMedia('(min-width: 900px)').matches);
@@ -1267,6 +1320,11 @@
     document.documentElement.style.setProperty('--board-row-gap', gap + 'px');
 
     for (var i = 0; i < items.length; i++) { layoutMessageCard(items[i], unit, gap); }
+    var hiddenList = document.getElementById('hiddenMsgList');
+    if (hiddenList && !hiddenList.hidden) {
+      var hiddenItems = hiddenList.querySelectorAll('.msg-item');
+      for (var j = 0; j < hiddenItems.length; j++) { layoutMessageCard(hiddenItems[j], unit, gap); }
+    }
     layoutMessagePreview();
   }
   function layoutMessageCard(card, unit, gap) {
@@ -1336,28 +1394,50 @@
   }
   function renderBoard() {
     var ul = document.getElementById('msgList');
+    var hiddenList = document.getElementById('hiddenMsgList');
+    var hiddenStatus = document.getElementById('hiddenMessagesStatus');
+    var hiddenToggle = document.getElementById('hiddenMessagesToggle');
     if (!ul) { return; }
-    return loadMessages().then(function (list) {
+    var renderVersion = ++boardRenderVersion;
+    var requestedToken = adminToken;
+    var showHidden = !!(requestedToken && hiddenMessagesOpen && hiddenList);
+    if (hiddenToggle) {
+      hiddenToggle.textContent = t(showHidden ? 'hideHiddenMessages' : 'showHiddenMessages');
+      hiddenToggle.setAttribute('aria-expanded', String(showHidden));
+    }
+    if (hiddenList) { hiddenList.hidden = !showHidden; hiddenList.textContent = ''; }
+    if (hiddenStatus) { hiddenStatus.hidden = true; }
+    var hiddenRequest = showHidden ? apiFetch('rpc/admin_list_hidden_messages', { method: 'POST', body: {} }).catch(function () { return null; }) : Promise.resolve([]);
+    return Promise.all([loadMessages(), hiddenRequest]).then(function (results) {
+      if (renderVersion !== boardRenderVersion) { return; }
+      var list = results[0] || [];
+      var hidden = requestedToken === adminToken && showHidden && hiddenMessagesOpen ? results[1] : [];
       ul.textContent = '';
-      if (!list || list.length === 0) {
+      if (list.length === 0) {
         var empty = document.createElement('li');
         empty.className = 'msg-empty';
         empty.textContent = t('emptyMsg');
         ul.appendChild(empty);
-        return;
       }
+      if (showHidden && hiddenStatus && requestedToken === adminToken) {
+        hiddenStatus.hidden = !!(hidden && hidden.length);
+        hiddenStatus.textContent = t(hidden ? 'hiddenMessagesEmpty' : 'hiddenMessagesError');
+      }
+      list = list.concat(hidden || []);
       var likeButtons = [];
       for (var i = 0; i < list.length; i++) {
         var m = list[i];
+        var isHidden = m.is_visible === false;
         var li = document.createElement('li');
         li.setAttribute('data-message-id', String(m.id || ''));
         var tone = normalizeMessageColor(m.color);
         li.className = 'msg-item color-' + tone;
+        if (isHidden) { li.classList.add('msg-hidden'); }
         var msgTheme = MSG_THEMES.indexOf(m.theme) > -1 ? m.theme : 'minimal';
         li.setAttribute('data-theme', msgTheme);
         var msgSticker = MSG_STICKERS.indexOf(m.sticker) > -1 ? m.sticker : 'paw';
         li.classList.add('has-sticker');
-        var pinOrder = Number(m.pin_order || 0);
+        var pinOrder = isHidden ? 0 : Number(m.pin_order || 0);
         if (pinOrder > 0) {
           li.classList.add('msg-pinned');
           li.setAttribute('data-pin-order', String(pinOrder));
@@ -1375,6 +1455,12 @@
         name.className = 'msg-name';
         name.textContent = (m.nickname && String(m.nickname).trim()) ? String(m.nickname).trim() : t('anonymousName');
         head.appendChild(name);
+        if (isHidden) {
+          var hiddenBadge = document.createElement('span');
+          hiddenBadge.className = 'msg-pin-badge';
+          hiddenBadge.textContent = t('hiddenMessage');
+          head.appendChild(hiddenBadge);
+        }
         if (pinOrder > 0) {
           var pinBadge = document.createElement('span');
           pinBadge.className = 'msg-pin-badge';
@@ -1424,12 +1510,13 @@
             btn.textContent = label;
             return btn;
           };
-          adminActions.appendChild(makeAdminAction(t(pinOrder > 0 ? 'boardUnpin' : 'boardPin'), pinOrder > 0 ? 'unpin' : 'pin'));
+          if (isHidden) { adminActions.appendChild(makeAdminAction(t('adminRestore'), 'restore')); }
+          else { adminActions.appendChild(makeAdminAction(t(pinOrder > 0 ? 'boardUnpin' : 'boardPin'), pinOrder > 0 ? 'unpin' : 'pin')); }
           if (pinOrder > 0) {
             adminActions.appendChild(makeAdminAction(t('boardMoveUp'), 'up'));
             adminActions.appendChild(makeAdminAction(t('boardMoveDown'), 'down'));
           }
-          adminActions.appendChild(makeAdminAction(t('adminHide'), 'hide'));
+          if (!isHidden) { adminActions.appendChild(makeAdminAction(t('adminHide'), 'hide')); }
         }
         if (adminActions.childNodes.length) { head.appendChild(adminActions); }
 
@@ -1443,6 +1530,7 @@
         likeButton.setAttribute('data-message-id', String(m.id || ''));
         likeButton.setAttribute('aria-pressed', 'false');
         likeButton.setAttribute('aria-label', t('likeLabel'));
+        if (isHidden) { likeButton.disabled = true; }
         var stickerSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         stickerSvg.setAttribute('class', 'message-sticker');
         stickerSvg.setAttribute('viewBox', '0 0 64 64');
@@ -1473,12 +1561,13 @@
           layoutBoard();
         });
         li.appendChild(expand);
-        ul.appendChild(li);
-        likeButtons.push(likeButton);
+        (isHidden ? hiddenList : ul).appendChild(li);
+        if (!isHidden) { likeButtons.push(likeButton); }
       }
       layoutBoard();
       return loadLikeStatuses(likeButtons);
     }).catch(function () {
+      if (renderVersion !== boardRenderVersion) { return; }
       ul.textContent = '';
       var err = document.createElement('li');
       err.className = 'msg-empty';
