@@ -1197,9 +1197,10 @@
     var nav = (navigator.language || navigator.userLanguage || 'zh').toLowerCase();
     return nav.indexOf('zh') === 0 ? 'zh' : 'en';
   }
-  function t(key) {
-    if (key === 'aboutText1' && aboutProfile) { return aboutPlainText(aboutProfile[current][0]); }
-    return dict[current][key] || key;
+  function t(key, lang) {
+    var selected = lang || current;
+    if (key === 'aboutText1' && aboutProfile) { return aboutPlainText(aboutProfile[selected][0]); }
+    return dict[selected][key] || key;
   }
   function getSavedTheme() {
     try {
@@ -3734,10 +3735,16 @@
     ]
   };
 
-  function localAnswerEntry(text) {
+  function questionLanguage(text) {
+    var chinese = (text.match(/[\u3400-\u9fff]/g) || []).length;
+    var english = (text.match(/[a-z]+(?:'[a-z]+)?/gi) || []).length;
+    return chinese > english * 2 ? 'zh' : english > chinese ? 'en' : current;
+  }
+
+  function localAnswerEntry(text, lang) {
     var q = String(text || '').toLowerCase();
     if (/项目|作品|海报|耳(?:周|内|部)(?:脑电|脑波|\s*eeg)|(?:脑电|脑波).{0,12}(?:音乐|推荐)|\b(?:project|poster|ear[\s-]*eeg)\b/i.test(q)) { return null; }
-    var list = agentQA[current] || agentQA.zh;
+    var list = agentQA[lang] || agentQA.zh;
     for (var i = 0; i < list.length; i++) {
       var item = list[i];
       for (var k = 0; k < item.keys.length; k++) {
@@ -3961,7 +3968,8 @@
     };
 
     var respond = function (text, done) {
-      var bubble = addBubble(t('agentThinking'), 'bot');
+      var answerLang = questionLanguage(text);
+      var bubble = addBubble(t('agentThinking', answerLang), 'bot');
       bubble.classList.add('chat-typing');
 
       var finished = false;
@@ -3983,10 +3991,10 @@
       var showOffline = async function () {
         if (finished || fallingBack) { return; }
         fallingBack = true;
-        var entry = localAnswerEntry(text);
+        var entry = localAnswerEntry(text, answerLang);
         if (entry && entry.answerKey) { await loadAboutProfile(); }
-        var answer = entry ? (entry.answerKey ? t(entry.answerKey) : entry.a) : '';
-        show(answer ? t('agentOfflineFallback') + answer : t('agentOffline'), !!answer);
+        var answer = entry ? (entry.answerKey ? t(entry.answerKey, answerLang) : entry.a) : '';
+        show(answer ? t('agentOfflineFallback', answerLang) + answer : t('agentOffline', answerLang), !!answer);
       };
       guard = window.setTimeout(showOffline, 40000);
 
@@ -3994,7 +4002,7 @@
         if (finished || fallingBack) { return; }
         contextSupported = result.contextSupported;
         if (contextStatus) { contextStatus.hidden = contextSupported; }
-        show(result.fallback ? t('agentOfflineFallback') + result.answer : result.answer, true, result.revision, result.answer);
+        show(result.fallback ? t('agentOfflineFallback', answerLang) + result.answer : result.answer, true, result.revision, result.answer);
       }).catch(function (err) {
         if (finished || fallingBack) { return; }
         if (err && err.message === 'rate') {

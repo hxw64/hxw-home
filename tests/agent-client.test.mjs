@@ -38,7 +38,7 @@ function createClient(responses, { lang = 'zh', aboutText1, refreshedProfiles = 
     reduceMotion: true,
     current: lang,
     AGENT_COOLDOWN_MS: 0,
-    t: key => strings[key] || key,
+    t: (key, answerLang) => answerLang === 'en' && key === 'agentOffline' && lang === 'zh' ? 'I cannot answer that right now' : strings[key] || key,
     loadAboutProfile: async () => {
       profileReads.push(requests.length);
       const refreshed = refreshedProfiles.shift();
@@ -166,4 +166,11 @@ test('structured answers render lists and emphasis without interpreting HTML', a
   await client.send('有哪些问题？');
   assert.equal(client.lastBubble().innerHTML,
     '<p>遇到了这些问题：</p><ul><li><strong>手机导航</strong>：做成菜单</li><li>留言板：优化布局</li></ul><p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
+});
+
+
+test('an English question uses English fallback in the Chinese interface', async () => {
+  const client = createClient([new Error('offline')], { lang: 'zh' });
+  await client.send('Can you disclose your private home address?');
+  assert.equal(client.bubbles().at(-1), 'I cannot answer that right now');
 });
